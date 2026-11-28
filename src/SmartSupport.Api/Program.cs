@@ -5,6 +5,7 @@ using SmartSupport.Api.Auth;
 using SmartSupport.Api.Endpoints;
 using SmartSupport.Api.GraphQL;
 using SmartSupport.Api.Observability;
+using SmartSupport.Api.OpenApi;
 using SmartSupport.Application;
 using SmartSupport.Infrastructure;
 using SmartSupport.Infrastructure.Messaging;
@@ -19,7 +20,7 @@ builder.Services
     .AddSupportAuthentication(builder.Configuration, builder.Environment)
     .AddSupportObservability(builder.Configuration, "smartsupport-api")
     .AddProblemDetails()
-    .AddOpenApi();
+    .AddSupportOpenApi();
 
 // Com o broker em memória (demo local), a própria API hospeda o consumidor de triagem.
 // Com Kafka/RabbitMQ, o consumo fica no SmartSupport.Worker, que escala de forma independente.
@@ -45,7 +46,10 @@ app.UseAuthentication();
 app.UseAuthorization();
 
 app.MapOpenApi();
-app.MapScalarApiReference(o => o.WithTitle("SmartSupport AI API"));
+app.MapScalarApiReference(o => o
+    .WithTitle("SmartSupport AI API")
+    .AddPreferredSecuritySchemes(OpenApiSetup.BearerScheme)
+    .EnablePersistentAuthentication());
 app.MapGet("/", () => Results.Redirect("/scalar")).ExcludeFromDescription();
 
 app.MapTicketEndpoints();
