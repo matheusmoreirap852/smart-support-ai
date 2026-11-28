@@ -1,0 +1,64 @@
+# Blue/Green: duas versões completas lado a lado. O Service "smartsupport-api" aponta para
+# uma cor; a virada é atômica (troca do selector) e o rollback é instantâneo (voltar o selector).
+#
+#   Virar para green:  kubectl patch svc smartsupport-api -p '{"spec":{"selector":{"app":"smartsupport-api","color":"green"}}}'
+#   Rollback:          kubectl patch svc smartsupport-api -p '{"spec":{"selector":{"app":"smartsupport-api","color":"blue"}}}'
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: smartsupport-api-blue
+spec:
+  replicas: 3
+  selector:
+    matchLabels: { app: smartsupport-api, color: blue }
+  template:
+    metadata:
+      labels: { app: smartsupport-api, color: blue }
+    spec:
+      containers:
+        - name: api
+          image: ghcr.io/matheusmoreirap852/smartsupport-api:1.4.0
+          ports: [{ containerPort: 8080, name: http }]
+          envFrom:
+            - configMapRef: { name: smartsupport-config }
+            - secretRef: { name: smartsupport-secrets }
+          readinessProbe: { httpGet: { path: /health/ready, port: http } }
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: smartsupport-api-green
+spec:
+  replicas: 3
+  selector:
+    matchLabels: { app: smartsupport-api, color: green }
+  template:
+    metadata:
+      labels: { app: smartsupport-api, color: green }
+    spec:
+      containers:
+        - name: api
+          image: ghcr.io/matheusmoreirap852/smartsupport-api:1.5.0
+          ports: [{ containerPort: 8080, name: http }]
+          envFrom:
+            - configMapRef: { name: smartsupport-config }
+            - secretRef: { name: smartsupport-secrets }
+          readinessProbe: { httpGet: { path: /health/ready, port: http } }
+---
+# Tráfego de produção (cor ativa)
+apiVersion: v1
+kind: Service
+metadata:
+  name: smartsupport-api
+spec:
+  selector: { app: smartsupport-api, color: blue }
+  ports: [{ port: 80, targetPort: http }]
+---
+# Acesso interno à cor inativa, para smoke tests antes da virada
+apiVersion: v1
+kind: Service
+metadata:
+  name: smartsupport-api-preview
+spec:
+  selector: { app: smartsupport-api, color: green }
+  ports: [{ port: 80, targetPort: http }]

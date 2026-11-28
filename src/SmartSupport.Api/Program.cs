@@ -1,0 +1,59 @@
+using Microsoft.EntityFrameworkCore;
+using Scalar.AspNetCore;
+using SmartSupport.AI;
+using SmartSupport.Api.Auth;
+using SmartSupport.Api.Endpoints;
+using SmartSupport.Api.GraphQL;
+using SmartSupport.Api.Observability;
+using SmartSupport.Application;
+using SmartSupport.Infrastructure;
+using SmartSupport.Infrastructure.Messaging;
+using SmartSupport.Infrastructure.Persistence;
+
+var builder = WebApplication.CreateBuilder(args);
+
+builder.Services
+    .AddApplication()
+    .AddInfrastructure(builder.Configuration)
+    .AddAi(builder.Configuration)
+    .AddSupportAuthentication(builder.Configuration, builder.Environment)
+    .AddSupportObservability(builder.Configuration, "smartsupport-api")
+    .AddProblemDetails()
+    .AddOpenApi();
+
+// Com o broker em memória (demo local), a própria API hospeda o consumidor de triagem.
+// Com Kafka/RabbitMQ, o consumo fica no SmartSupport.Worker, que escala de forma independente.
+if (string.Equals(builder.Configuration["Messaging:Provider"] ?? "InMemory", "InMemory", StringComparison.OrdinalIgnoreCase))
+    builder.Services.AddTicketTriageConsumer();
+
+builder.Services
+    .AddGraphQLServer()
+    .AddAuthorization()
+    .AddQueryType<Query>()
+    .AddMutationType<Mutation>();
+
+var app = builder.Build();
+
+await using (var scope = app.Services.CreateAsyncScope())
+{
+    // Demo: cria o schema na subida. Em produção: migrations aplicadas no pipeline (job de pré-deploy).
+    await scope.ServiceProvider.GetRequiredService<SupportDbContext>().Database.EnsureCreatedAsync();
+}
+
+app.UseExceptionHandler();
+app.UseAuthentication();
+app.UseAuthorization();
+
+app.MapOpenApi();
+app.MapScalarApiReference(o => o.WithTitle("SmartSupport AI API"));
+app.MapGet("/", () => Results.Redirect("/scalar")).ExcludeFromDescription();
+
+app.MapTicketEndpoints();
+app.MapAssistantEndpoints();
+app.MapDevTokenEndpoint();
+app.MapGraphQL("/graphql");
+app.MapSupportHealthChecks();
+
+app.Run();
+
+public partial class Program;

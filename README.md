@@ -1,0 +1,200 @@
+# SmartSupport AI
+
+Plataforma de **tickets de suporte com triagem por IA**, construída em **.NET 10** com
+Clean Architecture, Arquitetura Hexagonal, DDD e Event-Driven Architecture.
+
+Um cliente abre um ticket. A API responde na hora. Em segundo plano, um *worker* consome o evento
+`ticket criado`, usa um **LLM** (via Semantic Kernel) para classificar categoria e prioridade e
+gera uma resposta sugerida fundamentada na base de conhecimento (**RAG**). Tickets críticos ou com
+baixa confiança são marcados para revisão humana. Há ainda um **assistente conversacional multi-turn**
+e um **servidor MCP** que expõe os casos de uso como ferramentas para agentes de IA.
+
+> Roda sem nenhuma dependência externa (`dotnet run`): sem connection strings, os adaptadores caem
+> para implementações em memória e a IA usa um modo *offline* determinístico. Com `docker compose`,
+> sobe tudo de verdade: PostgreSQL, Redis, MongoDB, Kafka, RabbitMQ e Jaeger/Datadog.
+
+---
+
+## Arquitetura
+
+```mermaid
+flowchart LR
+    C[Cliente / Front] -->|HTTPS + JWT| GW[API Gateway<br/>YARP + rate limit]
+    AG[Agente de IA<br/>Claude / VS Code] -->|MCP stdio| MCP[SmartSupport.McpServer]
+    GW --> API[SmartSupport.Api<br/>REST + GraphQL]
+
+    subgraph Core [Núcleo - sem dependência de infraestrutura]
+      APP[Application<br/>casos de uso + portas]
+      DOM[Domain<br/>Ticket aggregate, VOs, eventos]
+      APP --> DOM
+    end
+
+    API --> APP
+    MCP --> APP
+    W[SmartSupport.Worker] --> APP
+
+    APP -.porta.-> PG[(PostgreSQL<br/>EF Core)]
+    APP -.porta.-> RD[(Redis<br/>cache-aside)]
+    APP -.porta.-> MG[(MongoDB<br/>conversas)]
+    APP -.porta.-> BUS{{Kafka ou RabbitMQ}}
+    APP -.porta.-> AI[SmartSupport.AI<br/>Semantic Kernel + RAG]
+    AI --> LLM[OpenAI / Azure OpenAI]
+
+    BUS -->|support.ticket.created.v1| W
+    API & W -->|OTLP| OBS[Datadog APM / Jaeger]
+```
+
+### Fluxo assíncrono de triagem
+
+```mermaid
+sequenceDiagram
+    participant C as Cliente
+    participant A as API
+    participant DB as PostgreSQL
+    participant K as Kafka
+    participant W as Worker
+    participant L as LLM + RAG
+    C->>A: POST /api/v1/tickets
+    A->>DB: salva Ticket (Open)
+    A->>K: TicketCreated
+    A-->>C: 201 Created (sem esperar a IA)
+    K->>W: consome (consumer group)
+    W->>L: 1) classifica (JSON)  2) busca contexto + rascunho
+    W->>DB: Ticket.Triage(...) (Triaged)
+    W->>K: TicketTriaged (requiresHumanReview)
+```
+
+### Estrutura
+
+```
+src/
+  SmartSupport.Domain          Agregado Ticket, Value Objects, eventos de domínio, Result pattern
+  SmartSupport.Application     Casos de uso (portas de entrada) e interfaces (portas de saída)
+  SmartSupport.Infrastructure  Adaptadores: EF Core/Postgres, Redis, Kafka, RabbitMQ, MongoDB
+  SmartSupport.AI              Semantic Kernel, prompts, embeddings, vector store, triagem e assistente
+  SmartSupport.Api             REST (Minimal APIs), GraphQL (Hot Chocolate), JWT, OpenTelemetry
+  SmartSupport.Worker          Consumidor de eventos (triagem assíncrona)
+  SmartSupport.Gateway         API Gateway com YARP
+  SmartSupport.McpServer       Servidor Model Context Protocol (tools para agentes)
+tests/SmartSupport.UnitTests   xUnit + NSubstitute + FluentAssertions
+deploy/k8s                     base (rolling), canary (Argo Rollouts), blue-green
+deploy/ci                      Azure DevOps e Jenkins (GitHub Actions em .github/workflows)
+docs/adr                       Decisões de arquitetura
+```
+
+---
+
+## Onde cada requisito aparece
+
+| Requisito | Onde / como |
+|---|---|
+| **C# avançado** (async/await, delegates, LINQ) | `async` ponta a ponta com `CancellationToken`; delegates `Func<string, CancellationToken, Task>` no `IEventConsumer`; LINQ na triagem e no vector store; `record`, pattern matching, primary constructors, source-generated regex |
+| **APIs REST** | `SmartSupport.Api/Endpoints`: Minimal APIs versionadas (`/api/v1`), ProblemDetails (RFC 9110), OpenAPI + Scalar |
+| **Síncrono vs assíncrono** | `POST /tickets` responde 201 e a triagem roda via evento; `POST /tickets/{id}/triage` faz o mesmo de forma síncrona. Ver [ADR-002](docs/adr/002-sincrono-vs-assincrono.md) |
+| **Microsserviço vs monolito** | Monolito modular no núcleo, com API, Worker, Gateway e MCP como processos independentes. Ver [ADR-001](docs/adr/001-monolito-modular-vs-microsservicos.md) |
+| **Kafka vs RabbitMQ** | Dois adaptadores da mesma porta `IEventBus`, trocados por configuração (`Messaging:Provider`). Ver [ADR-003](docs/adr/003-kafka-vs-rabbitmq.md) |
+| **DDD** | `Ticket` como Aggregate Root com invariantes, `CustomerEmail` como Value Object e eventos de domínio traduzidos em eventos de integração |
+| **Clean Architecture / Hexagonal** | Domain e Application sem dependências de infraestrutura. Portas em `Application/Abstractions/Ports.cs`, adaptadores em Infrastructure e AI |
+| **Observabilidade / APM / Datadog** | OpenTelemetry (traces, métricas e runtime), propagação `traceparent` nas mensagens Kafka, métricas de negócio, exportação OTLP para o Datadog Agent; health checks de liveness/readiness |
+| **Testes unitários** | 32 testes: domínio, casos de uso com mocks, RAG, chunking e triagem |
+| **Cache com Redis** | Cache-aside em `GetTicketHandler`, invalidação na escrita e tolerância a falhas do cache |
+| **Containers / Kubernetes** | Dockerfile multi-stage não-root; Deployments, HPA, PDB, probes, KEDA (escala pelo lag do Kafka), Ingress |
+| **ORM** | EF Core com Fluent API (sem atributos no domínio), value converters, concorrência otimista (`Version`) e índices |
+| **SQL vs NoSQL** | Tickets no PostgreSQL (transacional, relacional); histórico de conversas no MongoDB (documento, append). Ver [ADR-004](docs/adr/004-sql-vs-nosql.md) |
+| **Event-Driven** | Tópicos versionados (`support.ticket.*.v1`), consumer idempotente, at-least-once, DLQ no RabbitMQ |
+| **CI/CD** | GitHub Actions, Azure DevOps (`deploy/ci/azure-pipelines.yml`) e Jenkins (`deploy/ci/Jenkinsfile`) |
+| **OAuth** | API como *resource server* JWT Bearer (OIDC: Entra ID / Keycloak), policies por *scope*; emissor de token só em Development |
+| **AWS (básico)** | Postgres → RDS, Redis → ElastiCache, Kafka → MSK, Mongo → DocumentDB, imagens → ECR, cluster → EKS. Ver [ADR-005](docs/adr/005-cloud.md) |
+| **LLMs** | OpenAI e Azure OpenAI via Semantic Kernel, com troca por configuração; porta `ITicketTriageService` desacoplada do provedor |
+| **NLP aplicado** (embeddings, RAG) | Embeddings (`text-embedding-3-small` ou hashing local), chunking com sobreposição, similaridade de cosseno, *grounding* com citação de fontes |
+| **Orquestração** (Semantic Kernel / MCP) | Kernel com chat completion e embedding generator; servidor MCP com tools `open_ticket`, `get_ticket`, `triage_ticket` e `search_knowledge_base` |
+| **Prompt engineering** | `SmartSupport.AI/Prompts.cs`: papel, regras, few-shot, saída JSON estrita, cadeia de 2 passos (classificar → rascunhar) e conversa multi-turn com memória |
+| **Estratégias de deploy** | Rolling (`deploy/k8s/base`), Canary com análise automática no Datadog (`deploy/k8s/canary`), Blue/Green com virada por selector (`deploy/k8s/blue-green`) |
+| **GraphQL** | Hot Chocolate em `/graphql` com queries, mutations e autorização por policy |
+| **API Gateway** | YARP com roteamento, rate limiting por cliente, correlation-id e health check ativo dos destinos |
+
+---
+
+## Como rodar
+
+### 1. Só o .NET (tudo em memória)
+
+```bash
+dotnet run --project src/SmartSupport.Api
+# http://localhost:5080/scalar  (documentação interativa)
+```
+
+### 2. Ambiente completo com Docker
+
+```bash
+docker compose up -d --build
+# Gateway      http://localhost:5000
+# Jaeger       http://localhost:16686
+# Kafka UI     http://localhost:8085
+# RabbitMQ UI  http://localhost:15672
+```
+
+Trocar o broker para RabbitMQ: `MESSAGING_PROVIDER=RabbitMq docker compose up -d`.
+
+### 3. Com um LLM real
+
+```bash
+export AI_PROVIDER=OpenAI          # ou AzureOpenAI (+ AI_ENDPOINT)
+export AI_API_KEY=sk-...
+docker compose up -d --build
+```
+
+### Exemplo de uso
+
+```bash
+TOKEN=$(curl -s -X POST localhost:5080/auth/dev-token -H "Content-Type: application/json" -d "{}" | jq -r .access_token)
+
+curl -X POST localhost:5080/api/v1/tickets -H "Authorization: Bearer $TOKEN" -H "Content-Type: application/json" \
+  -d '{"title":"Sistema fora do ar","description":"Erro 500 em produção, todos os usuários afetados","customerEmail":"ops@empresa.com"}'
+
+# Alguns instantes depois: status=Triaged, priority=Critical, requiresHumanReview=true
+curl localhost:5080/api/v1/tickets/{id} -H "Authorization: Bearer $TOKEN"
+
+# Assistente com RAG (reutilize o conversationId para continuar a conversa)
+curl -X POST localhost:5080/api/v1/assistant/ask -H "Authorization: Bearer $TOKEN" -H "Content-Type: application/json" \
+  -d '{"conversationId":"c1","question":"Qual o limite de requisições da API?"}'
+```
+
+GraphQL:
+
+```graphql
+query { tickets(page: 1, pageSize: 10) { title status priority category requiresHumanReview } }
+mutation { askAssistant(question: "Como peço reembolso?") { answer sources conversationId } }
+```
+
+### Servidor MCP (Claude Desktop, VS Code etc.)
+
+```json
+{
+  "mcpServers": {
+    "smartsupport": {
+      "command": "dotnet",
+      "args": ["run", "--project", "src/SmartSupport.McpServer"]
+    }
+  }
+}
+```
+
+### Testes
+
+```bash
+dotnet test
+```
+
+---
+
+## Próximos passos
+
+- Transactional Outbox para garantir a publicação do evento junto com o commit.
+- Vector store persistente (pgvector ou Azure AI Search) no lugar do índice em memória.
+- Testes de integração com Testcontainers (Postgres, Kafka, Redis).
+- Avaliação contínua dos prompts (conjunto de tickets rotulados e métricas de acurácia por versão de prompt).
+
+---
+
+Autor: **Matheus Moreira Pessoa** · [LinkedIn](https://www.linkedin.com/in/matheus-moreira-pessoa-80b42a1b6)

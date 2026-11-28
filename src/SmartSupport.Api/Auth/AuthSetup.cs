@@ -1,0 +1,88 @@
+using System.IdentityModel.Tokens.Jwt;
+using System.Security.Claims;
+using System.Text;
+using Microsoft.AspNetCore.Authentication.JwtBearer;
+using Microsoft.IdentityModel.Tokens;
+
+namespace SmartSupport.Api.Auth;
+
+public static class Policies
+{
+    public const string TicketsRead = "tickets:read";
+    public const string TicketsWrite = "tickets:write";
+}
+
+/// <summary>
+/// OAuth 2.0 / OpenID Connect: a API é um "resource server" que valida JWT Bearer.
+/// Em produção, Authority aponta para o IdP (Keycloak, Entra ID, Auth0) e as chaves vêm do JWKS.
+/// Em desenvolvimento, sem Authority, usa uma chave simétrica e o endpoint /auth/dev-token.
+/// </summary>
+public static class AuthSetup
+{
+    public const string DevIssuer = "smartsupport-dev";
+    public const string Audience = "smartsupport-api";
+
+    public static IServiceCollection AddSupportAuthentication(this IServiceCollection services,
+        IConfiguration config, IHostEnvironment env)
+    {
+        var authority = config["Auth:Authority"];
+
+        services.AddAuthentication(JwtBearerDefaults.AuthenticationScheme)
+            .AddJwtBearer(o =>
+            {
+                o.MapInboundClaims = false;
+                if (!string.IsNullOrWhiteSpace(authority))
+                {
+                    o.Authority = authority;
+                    o.Audience = config["Auth:Audience"] ?? Audience;
+                    o.RequireHttpsMetadata = !env.IsDevelopment();
+                }
+                else
+                {
+                    o.TokenValidationParameters = new TokenValidationParameters
+                    {
+                        ValidIssuer = DevIssuer,
+                        ValidAudience = Audience,
+                        IssuerSigningKey = DevSigningKey(config),
+                        ClockSkew = TimeSpan.FromSeconds(30)
+                    };
+                }
+            });
+
+        services.AddAuthorizationBuilder()
+            .AddPolicy(Policies.TicketsRead, p => p.RequireAssertion(ctx => HasScope(ctx.User, Policies.TicketsRead)))
+            .AddPolicy(Policies.TicketsWrite, p => p.RequireAssertion(ctx => HasScope(ctx.User, Policies.TicketsWrite)));
+
+        return services;
+    }
+
+    /// <summary>Emite tokens de teste. Mapeado apenas em Development.</summary>
+    public static void MapDevTokenEndpoint(this WebApplication app)
+    {
+        if (!app.Environment.IsDevelopment() || !string.IsNullOrWhiteSpace(app.Configuration["Auth:Authority"]))
+            return;
+
+        app.MapPost("/auth/dev-token", (DevTokenRequest request, IConfiguration config) =>
+            {
+                var scopes = request.Scopes is { Length: > 0 } s ? s : [Policies.TicketsRead, Policies.TicketsWrite];
+                var token = new JwtSecurityToken(
+                    issuer: DevIssuer,
+                    audience: Audience,
+                    claims: [new Claim("sub", request.Subject ?? "dev-user"), new Claim("scope", string.Join(' ', scopes))],
+                    expires: DateTime.UtcNow.AddHours(1),
+                    signingCredentials: new SigningCredentials(DevSigningKey(config), SecurityAlgorithms.HmacSha256));
+
+                return Results.Ok(new { access_token = new JwtSecurityTokenHandler().WriteToken(token), token_type = "Bearer", expires_in = 3600 });
+            })
+            .WithTags("Auth")
+            .WithSummary("Gera um JWT de desenvolvimento (simula o fluxo client_credentials).");
+    }
+
+    private static bool HasScope(ClaimsPrincipal user, string scope) =>
+        user.FindAll("scope").SelectMany(c => c.Value.Split(' ')).Contains(scope);
+
+    private static SymmetricSecurityKey DevSigningKey(IConfiguration config) =>
+        new(Encoding.UTF8.GetBytes(config["Auth:DevSigningKey"] ?? "dev-only-signing-key-change-me-0123456789"));
+
+    public sealed record DevTokenRequest(string? Subject, string[]? Scopes);
+}

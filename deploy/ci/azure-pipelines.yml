@@ -1,0 +1,99 @@
+# Azure DevOps: CI (build + testes + imagens) e CD com Rolling em dev e Canary em produção.
+trigger:
+  branches: { include: [main] }
+
+variables:
+  registry: smartsupport.azurecr.io
+  tag: $(Build.BuildId)
+
+stages:
+  - stage: CI
+    jobs:
+      - job: BuildTest
+        pool: { vmImage: ubuntu-latest }
+        steps:
+          - task: UseDotNet@2
+            inputs: { packageType: sdk, version: 10.0.x }
+          - script: dotnet build SmartSupport.slnx -c Release
+            displayName: Build
+          - task: DotNetCoreCLI@2
+            displayName: Testes unitários
+            inputs:
+              command: test
+              projects: SmartSupport.slnx
+              arguments: -c Release --no-build --collect:"XPlat Code Coverage"
+              publishTestResults: true
+
+      - job: Images
+        dependsOn: BuildTest
+        pool: { vmImage: ubuntu-latest }
+        strategy:
+          matrix:
+            api: { project: SmartSupport.Api, image: smartsupport-api }
+            worker: { project: SmartSupport.Worker, image: smartsupport-worker }
+            gateway: { project: SmartSupport.Gateway, image: smartsupport-gateway }
+        steps:
+          - task: Docker@2
+            inputs:
+              containerRegistry: acr-connection
+              repository: $(image)
+              command: buildAndPush
+              Dockerfile: Dockerfile
+              buildContext: .
+              arguments: --build-arg PROJECT=$(project)
+              tags: $(tag)
+
+  - stage: DeployDev
+    dependsOn: CI
+    jobs:
+      - deployment: Dev
+        environment: smartsupport-dev
+        pool: { vmImage: ubuntu-latest }
+        strategy:
+          runOnce:
+            deploy:
+              steps:
+                - checkout: self
+                - task: KubernetesManifest@1
+                  displayName: Rolling update
+                  inputs:
+                    action: deploy
+                    namespace: smartsupport
+                    manifests: deploy/k8s/base/*.yaml
+                    containers: |
+                      $(registry)/smartsupport-api:$(tag)
+                      $(registry)/smartsupport-worker:$(tag)
+                      $(registry)/smartsupport-gateway:$(tag)
+
+  - stage: DeployProd
+    dependsOn: DeployDev
+    condition: and(succeeded(), eq(variables['Build.SourceBranch'], 'refs/heads/main'))
+    jobs:
+      - deployment: Prod
+        environment: smartsupport-prod # aprovação manual configurada no environment
+        pool: { vmImage: ubuntu-latest }
+        strategy:
+          canary:
+            increments: [10, 30]
+            deploy:
+              steps:
+                - checkout: self
+                - task: KubernetesManifest@1
+                  inputs:
+                    action: $(strategy.action)
+                    strategy: $(strategy.name)
+                    percentage: $(strategy.increment)
+                    namespace: smartsupport
+                    manifests: deploy/k8s/base/api.yaml
+                    containers: $(registry)/smartsupport-api:$(tag)
+            on:
+              failure:
+                steps:
+                  - task: KubernetesManifest@1
+                    displayName: Rollback do canary
+                    inputs: { action: reject, namespace: smartsupport, manifests: deploy/k8s/base/api.yaml }
+              success:
+                steps:
+                  - task: KubernetesManifest@1
+                    displayName: Promover canary
+                    inputs: { action: promote, namespace: smartsupport, manifests: deploy/k8s/base/api.yaml }

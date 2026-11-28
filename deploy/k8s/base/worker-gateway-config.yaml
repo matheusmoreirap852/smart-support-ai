@@ -1,0 +1,119 @@
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: smartsupport-config
+data:
+  ASPNETCORE_ENVIRONMENT: Production
+  Messaging__Provider: Kafka
+  Messaging__KafkaBootstrapServers: kafka-bootstrap.messaging:9092
+  AI__Provider: AzureOpenAI
+  AI__ChatModel: gpt-4o-mini
+  AI__EmbeddingModel: text-embedding-3-small
+  Auth__Authority: https://login.microsoftonline.com/<tenant-id>/v2.0
+  Auth__Audience: api://smartsupport
+  Otel__Environment: production
+---
+# Em produção os segredos vêm do Azure Key Vault / AWS Secrets Manager (External Secrets Operator).
+apiVersion: v1
+kind: Secret
+metadata:
+  name: smartsupport-secrets
+type: Opaque
+stringData:
+  ConnectionStrings__Postgres: "Host=postgres;Database=smartsupport;Username=app;Password=<secret>"
+  ConnectionStrings__Redis: "redis:6379"
+  ConnectionStrings__Mongo: "mongodb://mongo:27017"
+  AI__ApiKey: "<secret>"
+  AI__Endpoint: "https://<recurso>.openai.azure.com/"
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: smartsupport-worker
+  labels: { app: smartsupport-worker }
+spec:
+  replicas: 2
+  strategy:
+    type: RollingUpdate
+    rollingUpdate: { maxSurge: 1, maxUnavailable: 0 }
+  selector:
+    matchLabels: { app: smartsupport-worker }
+  template:
+    metadata:
+      labels: { app: smartsupport-worker }
+    spec:
+      terminationGracePeriodSeconds: 30 # tempo para finalizar a mensagem em processamento e commitar o offset
+      containers:
+        - name: worker
+          image: ghcr.io/matheusmoreirap852/smartsupport-worker:latest
+          envFrom:
+            - configMapRef: { name: smartsupport-config }
+            - secretRef: { name: smartsupport-secrets }
+          resources:
+            requests: { cpu: 100m, memory: 192Mi }
+            limits: { cpu: 500m, memory: 512Mi }
+---
+# Escala o Worker pelo lag do consumer group no Kafka (KEDA), não por CPU.
+apiVersion: keda.sh/v1alpha1
+kind: ScaledObject
+metadata:
+  name: smartsupport-worker
+spec:
+  scaleTargetRef: { name: smartsupport-worker }
+  minReplicaCount: 1
+  maxReplicaCount: 6 # = número de partições do tópico
+  triggers:
+    - type: kafka
+      metadata:
+        bootstrapServers: kafka-bootstrap.messaging:9092
+        consumerGroup: smartsupport-worker
+        topic: support.ticket.created.v1
+        lagThreshold: "50"
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: smartsupport-gateway
+  labels: { app: smartsupport-gateway }
+spec:
+  replicas: 2
+  selector:
+    matchLabels: { app: smartsupport-gateway }
+  template:
+    metadata:
+      labels: { app: smartsupport-gateway }
+    spec:
+      containers:
+        - name: gateway
+          image: ghcr.io/matheusmoreirap852/smartsupport-gateway:latest
+          ports: [{ containerPort: 8080, name: http }]
+          env:
+            - name: ReverseProxy__Clusters__smartsupport-api__Destinations__api-1__Address
+              value: http://smartsupport-api/
+          readinessProbe:
+            httpGet: { path: /health/live, port: http }
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: smartsupport-gateway
+spec:
+  selector: { app: smartsupport-gateway }
+  ports: [{ port: 80, targetPort: http }]
+---
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: smartsupport
+  annotations:
+    cert-manager.io/cluster-issuer: letsencrypt
+spec:
+  ingressClassName: nginx
+  tls: [{ hosts: [api.smartsupport.dev], secretName: smartsupport-tls }]
+  rules:
+    - host: api.smartsupport.dev
+      http:
+        paths:
+          - path: /
+            pathType: Prefix
+            backend: { service: { name: smartsupport-gateway, port: { number: 80 } } }

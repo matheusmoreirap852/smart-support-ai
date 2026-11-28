@@ -1,0 +1,59 @@
+// Jenkins: mesmo fluxo do Azure DevOps, com Blue/Green em produção.
+pipeline {
+  agent { docker { image 'mcr.microsoft.com/dotnet/sdk:10.0' } }
+
+  environment {
+    REGISTRY = 'ghcr.io/matheusmoreirap852'
+    TAG = "${env.BUILD_NUMBER}"
+  }
+
+  stages {
+    stage('Build') {
+      steps { sh 'dotnet build SmartSupport.slnx -c Release' }
+    }
+
+    stage('Testes') {
+      steps { sh 'dotnet test SmartSupport.slnx -c Release --no-build --logger "trx;LogFileName=results.trx"' }
+      post { always { archiveArtifacts artifacts: '**/TestResults/*.trx', allowEmptyArchive: true } }
+    }
+
+    stage('Imagens') {
+      agent any
+      steps {
+        script {
+          ['Api', 'Worker', 'Gateway'].each { svc ->
+            def image = "${REGISTRY}/smartsupport-${svc.toLowerCase()}:${TAG}"
+            sh "docker build --build-arg PROJECT=SmartSupport.${svc} -t ${image} ."
+            sh "docker push ${image}"
+          }
+        }
+      }
+    }
+
+    stage('Deploy Green') {
+      agent any
+      when { branch 'main' }
+      steps {
+        sh "kubectl -n smartsupport set image deployment/smartsupport-api-green api=${REGISTRY}/smartsupport-api:${TAG}"
+        sh 'kubectl -n smartsupport rollout status deployment/smartsupport-api-green --timeout=180s'
+        sh 'curl -fsS http://smartsupport-api-preview.smartsupport/health/ready' // smoke test na cor inativa
+      }
+    }
+
+    stage('Virar tráfego') {
+      agent any
+      when { branch 'main' }
+      steps {
+        input message: 'Smoke test ok. Virar o tráfego para GREEN?'
+        sh '''kubectl -n smartsupport patch svc smartsupport-api \
+              -p '{"spec":{"selector":{"app":"smartsupport-api","color":"green"}}}' '''
+      }
+    }
+  }
+
+  post {
+    failure {
+      echo 'Falha: o tráfego continua na cor BLUE (rollback não necessário).'
+    }
+  }
+}

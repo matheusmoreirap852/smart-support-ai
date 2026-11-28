@@ -1,0 +1,56 @@
+# Canary com Argo Rollouts: a nova versão recebe tráfego em degraus e só avança
+# se a análise de métricas (taxa de erro no Datadog) estiver saudável. Caso contrário, faz rollback automático.
+apiVersion: argoproj.io/v1alpha1
+kind: Rollout
+metadata:
+  name: smartsupport-api
+spec:
+  replicas: 5
+  selector:
+    matchLabels: { app: smartsupport-api }
+  workloadRef:
+    apiVersion: apps/v1
+    kind: Deployment
+    name: smartsupport-api
+  strategy:
+    canary:
+      canaryService: smartsupport-api-canary
+      stableService: smartsupport-api
+      trafficRouting:
+        nginx: { stableIngress: smartsupport }
+      steps:
+        - setWeight: 10
+        - pause: { duration: 5m }
+        - analysis: { templates: [{ templateName: error-rate }] }
+        - setWeight: 30
+        - pause: { duration: 5m }
+        - analysis: { templates: [{ templateName: error-rate }] }
+        - setWeight: 60
+        - pause: { duration: 10m }
+        # 100%: promoção automática ao fim dos passos
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: smartsupport-api-canary
+spec:
+  selector: { app: smartsupport-api }
+  ports: [{ port: 80, targetPort: 8080 }]
+---
+apiVersion: argoproj.io/v1alpha1
+kind: AnalysisTemplate
+metadata:
+  name: error-rate
+spec:
+  metrics:
+    - name: http-5xx-rate
+      interval: 1m
+      count: 3
+      failureLimit: 1
+      successCondition: result < 0.01 # menos de 1% de erros 5xx
+      provider:
+        datadog:
+          apiVersion: v2
+          query: |
+            sum:trace.aspnet_core.request.errors{service:smartsupport-api,version:canary}.as_count()
+            / sum:trace.aspnet_core.request.hits{service:smartsupport-api,version:canary}.as_count()

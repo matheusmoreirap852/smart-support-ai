@@ -1,0 +1,77 @@
+# Estratégia padrão: Rolling Update (zero downtime, sem custo extra de infraestrutura).
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: smartsupport-api
+  labels: { app: smartsupport-api }
+spec:
+  replicas: 3
+  revisionHistoryLimit: 5
+  strategy:
+    type: RollingUpdate
+    rollingUpdate:
+      maxSurge: 1        # sobe no máximo 1 pod extra por vez
+      maxUnavailable: 0  # nunca reduz a capacidade abaixo do desejado
+  selector:
+    matchLabels: { app: smartsupport-api }
+  template:
+    metadata:
+      labels:
+        app: smartsupport-api
+        tags.datadoghq.com/service: smartsupport-api
+        tags.datadoghq.com/env: production
+    spec:
+      securityContext: { runAsNonRoot: true }
+      containers:
+        - name: api
+          image: ghcr.io/matheusmoreirap852/smartsupport-api:latest
+          ports: [{ containerPort: 8080, name: http }]
+          envFrom:
+            - configMapRef: { name: smartsupport-config }
+            - secretRef: { name: smartsupport-secrets }
+          env:
+            - name: Otel__Endpoint
+              value: http://$(DD_AGENT_HOST):4317
+            - name: DD_AGENT_HOST
+              valueFrom: { fieldRef: { fieldPath: status.hostIP } }
+          resources:
+            requests: { cpu: 100m, memory: 192Mi }
+            limits: { cpu: 500m, memory: 512Mi }
+          readinessProbe:
+            httpGet: { path: /health/ready, port: http }
+            periodSeconds: 5
+          livenessProbe:
+            httpGet: { path: /health/live, port: http }
+            initialDelaySeconds: 10
+            periodSeconds: 10
+          lifecycle:
+            preStop: { exec: { command: ["sleep", "5"] } } # drena conexões antes de encerrar
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: smartsupport-api
+spec:
+  selector: { app: smartsupport-api }
+  ports: [{ port: 80, targetPort: http }]
+---
+apiVersion: autoscaling/v2
+kind: HorizontalPodAutoscaler
+metadata:
+  name: smartsupport-api
+spec:
+  scaleTargetRef: { apiVersion: apps/v1, kind: Deployment, name: smartsupport-api }
+  minReplicas: 3
+  maxReplicas: 10
+  metrics:
+    - type: Resource
+      resource: { name: cpu, target: { type: Utilization, averageUtilization: 70 } }
+---
+apiVersion: policy/v1
+kind: PodDisruptionBudget
+metadata:
+  name: smartsupport-api
+spec:
+  minAvailable: 2
+  selector:
+    matchLabels: { app: smartsupport-api }

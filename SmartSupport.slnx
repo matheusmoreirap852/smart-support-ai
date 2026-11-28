@@ -1,0 +1,15 @@
+<Solution>
+  <Folder Name="/src/">
+    <Project Path="src/SmartSupport.AI/SmartSupport.AI.csproj" />
+    <Project Path="src/SmartSupport.Api/SmartSupport.Api.csproj" />
+    <Project Path="src/SmartSupport.Application/SmartSupport.Application.csproj" />
+    <Project Path="src/SmartSupport.Domain/SmartSupport.Domain.csproj" />
+    <Project Path="src/SmartSupport.Gateway/SmartSupport.Gateway.csproj" />
+    <Project Path="src/SmartSupport.Infrastructure/SmartSupport.Infrastructure.csproj" />
+    <Project Path="src/SmartSupport.McpServer/SmartSupport.McpServer.csproj" />
+    <Project Path="src/SmartSupport.Worker/SmartSupport.Worker.csproj" />
+  </Folder>
+  <Folder Name="/tests/">
+    <Project Path="tests/SmartSupport.UnitTests/SmartSupport.UnitTests.csproj" />
+  </Folder>
+</Solution>
