@@ -50,7 +50,17 @@ app.MapScalarApiReference(o => o
     .WithTitle("SmartSupport AI API")
     .AddPreferredSecuritySchemes(OpenApiSetup.BearerScheme)
     .EnablePersistentAuthentication());
-app.MapGet("/", () => Results.Redirect("/scalar")).ExcludeFromDescription();
+// Swagger UI sobre o mesmo documento OpenAPI nativo (/openapi/v1.json): botão "Authorize" com Bearer JWT.
+app.UseSwaggerUI(o =>
+{
+    o.SwaggerEndpoint("/openapi/v1.json", "SmartSupport AI API v1");
+    o.RoutePrefix = "swagger";
+    o.DocumentTitle = "SmartSupport AI - Swagger";
+    o.EnablePersistAuthorization();
+    o.DisplayRequestDuration();
+    o.EnableTryItOutByDefault();
+});
+app.MapGet("/", () => Results.Redirect("/swagger")).ExcludeFromDescription();
 
 app.MapTicketEndpoints();
 app.MapAssistantEndpoints();

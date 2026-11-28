@@ -144,6 +144,18 @@ export AI_API_KEY=sk-...
 docker compose up -d --build
 ```
 
+### Swagger, Scalar e Postman
+
+| Ferramenta | Endereço | Autenticação |
+|---|---|---|
+| **Swagger UI** | http://localhost:5000/swagger | `POST /auth/dev-token` → botão **Authorize** → cole o `access_token` |
+| **Scalar** | http://localhost:5000/scalar | Campo **Bearer Token** no *Test Request* |
+| **Postman** | Importe `postman/SmartSupport.postman_collection.json` e `postman/SmartSupport-Local.postman_environment.json` | Automática: o script da coleção gera e renova o token |
+
+A coleção do Postman encadeia as chamadas: **Abrir ticket** salva o `ticketId` usado em
+*Consultar*, *Triar* e *Resolver*, e **Perguntar** salva o `conversationId` usado em *Continuar conversa*.
+Também dá para importar direto pela URL do OpenAPI: `http://localhost:5000/openapi/v1.json`.
+
 ### Exemplo de uso
 
 ```bash

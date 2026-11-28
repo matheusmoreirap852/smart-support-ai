@@ -1,0 +1,268 @@
+{
+  "info": {
+    "name": "SmartSupport AI",
+    "description": "Coleção da API SmartSupport AI.\n\nO token JWT é obtido automaticamente: o script de pré-requisição da coleção chama POST /auth/dev-token quando a variável `token` está vazia ou expirada. Os testes de cada requisição salvam `ticketId` e `conversationId` para encadear as chamadas.\n\nUse o ambiente **SmartSupport - Local (Gateway)** (porta 5000) ou troque `baseUrl` para http://localhost:5080 (API direta).",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "auth": {
+    "type": "bearer",
+    "bearer": [{ "key": "token", "value": "{{token}}", "type": "string" }]
+  },
+  "event": [
+    {
+      "listen": "prerequest",
+      "script": {
+        "type": "text/javascript",
+        "exec": [
+          "// Obtém um JWT de desenvolvimento quando não há token ou ele expirou.",
+          "const token = pm.environment.get('token') || pm.collectionVariables.get('token');",
+          "const expiresAt = Number(pm.environment.get('tokenExpiresAt') || pm.collectionVariables.get('tokenExpiresAt') || 0);",
+          "if (pm.request.url.getPath().endsWith('/auth/dev-token')) { return; }",
+          "if (token && Date.now() < expiresAt - 60000) { return; }",
+          "",
+          "pm.sendRequest({",
+          "  url: pm.variables.replaceIn('{{baseUrl}}/auth/dev-token'),",
+          "  method: 'POST',",
+          "  header: { 'Content-Type': 'application/json' },",
+          "  body: { mode: 'raw', raw: JSON.stringify({ subject: 'postman', scopes: ['tickets:read', 'tickets:write'] }) }",
+          "}, (err, res) => {",
+          "  if (err || res.code !== 200) { console.error('Falha ao obter token', err || res.text()); return; }",
+          "  const body = res.json();",
+          "  pm.environment.set('token', body.access_token);",
+          "  pm.environment.set('tokenExpiresAt', Date.now() + body.expires_in * 1000);",
+          "  pm.collectionVariables.set('token', body.access_token);",
+          "});"
+        ]
+      }
+    }
+  ],
+  "variable": [
+    { "key": "baseUrl", "value": "http://localhost:5000" },
+    { "key": "token", "value": "" },
+    { "key": "ticketId", "value": "" },
+    { "key": "conversationId", "value": "" }
+  ],
+  "item": [
+    {
+      "name": "Auth",
+      "item": [
+        {
+          "name": "Gerar token de desenvolvimento",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('200 OK', () => pm.response.to.have.status(200));",
+                  "const body = pm.response.json();",
+                  "pm.environment.set('token', body.access_token);",
+                  "pm.environment.set('tokenExpiresAt', Date.now() + body.expires_in * 1000);",
+                  "pm.collectionVariables.set('token', body.access_token);"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "auth": { "type": "noauth" },
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": { "mode": "raw", "raw": "{\n  \"subject\": \"postman\",\n  \"scopes\": [\"tickets:read\", \"tickets:write\"]\n}" },
+            "url": { "raw": "{{baseUrl}}/auth/dev-token", "host": ["{{baseUrl}}"], "path": ["auth", "dev-token"] },
+            "description": "Simula o fluxo OAuth 2.0 client_credentials. Disponível apenas em Development."
+          }
+        }
+      ]
+    },
+    {
+      "name": "Tickets",
+      "item": [
+        {
+          "name": "Abrir ticket",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('201 Created', () => pm.response.to.have.status(201));",
+                  "const t = pm.response.json();",
+                  "pm.environment.set('ticketId', t.id);",
+                  "pm.collectionVariables.set('ticketId', t.id);",
+                  "pm.test('Ticket nasce Open (a triagem é assíncrona)', () => pm.expect(t.status).to.eql('Open'));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"title\": \"Sistema fora do ar\",\n  \"description\": \"Erro 500 em produção, todos os usuários afetados\",\n  \"customerEmail\": \"ops@empresa.com\"\n}"
+            },
+            "url": { "raw": "{{baseUrl}}/api/v1/tickets", "host": ["{{baseUrl}}"], "path": ["api", "v1", "tickets"] }
+          }
+        },
+        {
+          "name": "Consultar ticket",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('200 OK', () => pm.response.to.have.status(200));",
+                  "const t = pm.response.json();",
+                  "console.log(`Status: ${t.status} | ${t.category}/${t.priority} | confiança ${t.triageConfidence} | revisão humana: ${t.requiresHumanReview}`);"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "url": { "raw": "{{baseUrl}}/api/v1/tickets/{{ticketId}}", "host": ["{{baseUrl}}"], "path": ["api", "v1", "tickets", "{{ticketId}}"] },
+            "description": "Alguns instantes após abrir, o ticket aparece como Triaged (triagem por IA via evento)."
+          }
+        },
+        {
+          "name": "Listar tickets",
+          "request": {
+            "method": "GET",
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/tickets?page=1&pageSize=20",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "v1", "tickets"],
+              "query": [
+                { "key": "status", "value": "Triaged", "disabled": true, "description": "Open | Triaged | InProgress | Resolved | Closed" },
+                { "key": "page", "value": "1" },
+                { "key": "pageSize", "value": "20" }
+              ]
+            }
+          }
+        },
+        {
+          "name": "Triar ticket (síncrono)",
+          "request": {
+            "method": "POST",
+            "url": { "raw": "{{baseUrl}}/api/v1/tickets/{{ticketId}}/triage", "host": ["{{baseUrl}}"], "path": ["api", "v1", "tickets", "{{ticketId}}", "triage"] },
+            "description": "Força a triagem por IA na hora. Idempotente: se já estiver triado, devolve o estado atual."
+          }
+        },
+        {
+          "name": "Resolver ticket",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": { "mode": "raw", "raw": "{\n  \"resolution\": \"Serviço restabelecido após rollback do deploy.\"\n}" },
+            "url": { "raw": "{{baseUrl}}/api/v1/tickets/{{ticketId}}/resolve", "host": ["{{baseUrl}}"], "path": ["api", "v1", "tickets", "{{ticketId}}", "resolve"] }
+          }
+        },
+        {
+          "name": "Abrir ticket inválido (400)",
+          "event": [
+            {
+              "listen": "test",
+              "script": { "type": "text/javascript", "exec": ["pm.test('400 Bad Request com ProblemDetails', () => { pm.response.to.have.status(400); pm.expect(pm.response.json().detail).to.be.a('string'); });"] }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": { "mode": "raw", "raw": "{\n  \"title\": \"Teste\",\n  \"description\": \"E-mail inválido\",\n  \"customerEmail\": \"nao-e-email\"\n}" },
+            "url": { "raw": "{{baseUrl}}/api/v1/tickets", "host": ["{{baseUrl}}"], "path": ["api", "v1", "tickets"] }
+          }
+        }
+      ]
+    },
+    {
+      "name": "Assistente (RAG)",
+      "item": [
+        {
+          "name": "Perguntar",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('200 OK', () => pm.response.to.have.status(200));",
+                  "const a = pm.response.json();",
+                  "pm.environment.set('conversationId', a.conversationId);",
+                  "pm.collectionVariables.set('conversationId', a.conversationId);",
+                  "pm.test('Resposta cita fontes', () => pm.expect(a.sources).to.be.an('array').that.is.not.empty);"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": { "mode": "raw", "raw": "{\n  \"conversationId\": \"\",\n  \"question\": \"Qual o limite de requisições da API?\"\n}" },
+            "url": { "raw": "{{baseUrl}}/api/v1/assistant/ask", "host": ["{{baseUrl}}"], "path": ["api", "v1", "assistant", "ask"] }
+          }
+        },
+        {
+          "name": "Continuar conversa",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": { "mode": "raw", "raw": "{\n  \"conversationId\": \"{{conversationId}}\",\n  \"question\": \"E como faço para redefinir a senha?\"\n}" },
+            "url": { "raw": "{{baseUrl}}/api/v1/assistant/ask", "host": ["{{baseUrl}}"], "path": ["api", "v1", "assistant", "ask"] },
+            "description": "Usa o conversationId salvo pela requisição anterior (memória multi-turn)."
+          }
+        }
+      ]
+    },
+    {
+      "name": "GraphQL",
+      "item": [
+        {
+          "name": "Listar tickets (query)",
+          "request": {
+            "method": "POST",
+            "header": [],
+            "body": {
+              "mode": "graphql",
+              "graphql": { "query": "query Tickets($status: TicketStatus) {\n  tickets(status: $status, page: 1, pageSize: 10) {\n    id\n    title\n    status\n    priority\n    category\n    requiresHumanReview\n  }\n}", "variables": "{\n  \"status\": null\n}" }
+            },
+            "url": { "raw": "{{baseUrl}}/graphql", "host": ["{{baseUrl}}"], "path": ["graphql"] }
+          }
+        },
+        {
+          "name": "Abrir ticket (mutation)",
+          "request": {
+            "method": "POST",
+            "header": [],
+            "body": {
+              "mode": "graphql",
+              "graphql": { "query": "mutation {\n  openTicket(\n    title: \"Cobrança duplicada\"\n    description: \"Fui cobrado duas vezes na fatura de novembro\"\n    customerEmail: \"cliente@empresa.com\"\n  ) {\n    id\n    status\n  }\n}", "variables": "" }
+            },
+            "url": { "raw": "{{baseUrl}}/graphql", "host": ["{{baseUrl}}"], "path": ["graphql"] }
+          }
+        },
+        {
+          "name": "Perguntar ao assistente (mutation)",
+          "request": {
+            "method": "POST",
+            "header": [],
+            "body": {
+              "mode": "graphql",
+              "graphql": { "query": "mutation {\n  askAssistant(question: \"Como peço reembolso?\") {\n    answer\n    sources\n    conversationId\n  }\n}", "variables": "" }
+            },
+            "url": { "raw": "{{baseUrl}}/graphql", "host": ["{{baseUrl}}"], "path": ["graphql"] }
+          }
+        }
+      ]
+    },
+    {
+      "name": "Health",
+      "item": [
+        {
+          "name": "Liveness",
+          "request": { "auth": { "type": "noauth" }, "method": "GET", "url": { "raw": "{{baseUrl}}/health/live", "host": ["{{baseUrl}}"], "path": ["health", "live"] } }
+        }
+      ]
+    }
+  ]
+}

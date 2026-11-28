@@ -16,7 +16,8 @@ public static class OpenApiSetup
             document.Info.Title = "SmartSupport AI API";
             document.Info.Description =
                 "Tickets de suporte com triagem por IA. Para testar: chame POST /auth/dev-token, " +
-                "copie o access_token e cole em Authentication > Bearer Token.";
+                "copie o access_token e cole em Authorize (Swagger) ou Authentication > Bearer Token (Scalar). " +
+                "Para Postman, importe a pasta /postman do repositório ou a URL /openapi/v1.json.";
 
             document.Components ??= new OpenApiComponents();
             document.Components.SecuritySchemes ??= new Dictionary<string, IOpenApiSecurityScheme>();
