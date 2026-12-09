@@ -13,6 +13,10 @@ e um **servidor MCP** que expõe os casos de uso como ferramentas para agentes d
 > para implementações em memória e a IA usa um modo *offline* determinístico. Com `docker compose`,
 > sobe tudo de verdade: PostgreSQL, Redis, MongoDB, Kafka, RabbitMQ e Jaeger/Datadog.
 
+> **Guia interativo da arquitetura:** https://matheusmoreirap852.github.io/smart-support-ai/
+> Front-end em Angular (pasta [`web/`](web/)) com o mapa dos componentes, o fluxo de um ticket passo a passo
+> e a explicação de cada decisão.
+
 ---
 
 ## Arquitetura
@@ -77,6 +81,7 @@ src/
   SmartSupport.Gateway         API Gateway com YARP
   SmartSupport.McpServer       Servidor Model Context Protocol (tools para agentes)
 tests/SmartSupport.UnitTests   xUnit + NSubstitute + FluentAssertions
+web/                           Guia interativo da arquitetura (Angular 20), publicado no GitHub Pages
 deploy/k8s                     base (rolling), canary (Argo Rollouts), blue-green
 deploy/ci                      Azure DevOps e Jenkins (GitHub Actions em .github/workflows)
 docs/adr                       Decisões de arquitetura
@@ -209,4 +214,4 @@ dotnet test
 
 ---
 
-Autor: **Matheus Moreira Pessoa** · [LinkedIn](https://www.linkedin.com/in/matheus-moreira-pessoa-80b42a1b6)
+Autor: **Matheus Moreira Pessoa** · [LinkedIn](https://www.linkedin.com/in/matheus-pessoa-80b42a1b6)

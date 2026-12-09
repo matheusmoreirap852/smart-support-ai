@@ -1,0 +1,222 @@
+<header class="topo">
+  <a class="marca" href="#inicio">SmartSupport <span>AI</span></a>
+  <nav aria-label="Seções">
+    <a href="#mapa">Mapa</a>
+    <a href="#fluxo">Fluxo</a>
+    <a href="#ideias">Arquitetura</a>
+    <a href="#ia">IA</a>
+    <a href="#mensageria">Mensageria</a>
+    <a href="#rodar">Rodar</a>
+  </nav>
+  <a class="botao botao-principal" [href]="repo" target="_blank" rel="noopener">Código no GitHub</a>
+</header>
+
+<main>
+  <section class="abertura" id="inicio">
+    <p class="sobretitulo">Guia da arquitetura · C# e .NET 10</p>
+    <h1>Como funciona um sistema de tickets com triagem por IA</h1>
+    <p class="lide">
+      O cliente abre um ticket e a API responde na hora. Em segundo plano, um worker consome o evento, usa um LLM
+      para classificar categoria e prioridade e sugere uma resposta com base na base de conhecimento. Esta página
+      explica cada parte do projeto e por que ela existe.
+    </p>
+    <ul class="fatos">
+      <li><b>8</b> projetos .NET</li>
+      <li><b>2</b> brokers na mesma porta</li>
+      <li><b>3</b> bancos, cada um com seu papel</li>
+      <li><b>32</b> testes unitários</li>
+      <li><b>5</b> decisões registradas em ADR</li>
+    </ul>
+  </section>
+
+  <section id="mapa">
+    <div class="cabecalho">
+      <h2>Mapa do sistema</h2>
+      <p>
+        Da esquerda para a direita: quem chama, os processos que recebem, o núcleo com as regras e os adaptadores
+        que falam com o mundo externo. Clique em uma peça para ver o que ela faz.
+      </p>
+    </div>
+    <app-architecture-map />
+  </section>
+
+  <section id="fluxo">
+    <div class="cabecalho">
+      <h2>O caminho de um ticket</h2>
+      <p>
+        A triagem é assíncrona: chamar um LLM leva de 1 a 10 segundos e pode falhar, então ela não fica dentro da
+        requisição. Acompanhe o exemplo do README passo a passo.
+      </p>
+    </div>
+    <app-triage-flow />
+  </section>
+
+  <section id="ideias">
+    <div class="cabecalho">
+      <h2>Três ideias que organizam o código</h2>
+      <p>Arquitetura Hexagonal, DDD e eventos, cada uma com o trecho do projeto em que aparece.</p>
+    </div>
+    <div class="ideias">
+      <div class="abas" role="tablist" aria-label="Ideias de arquitetura">
+        @for (i of ideias; track i.id) {
+          <button
+            type="button"
+            role="tab"
+            class="aba"
+            [id]="'aba-' + i.id"
+            [class.aba-ativa]="i.id === ideia().id"
+            [attr.aria-selected]="i.id === ideia().id"
+            (click)="escolherIdeia(i.id)"
+          >
+            {{ i.titulo }}
+          </button>
+        }
+      </div>
+      <div class="ideia" role="tabpanel" [attr.aria-labelledby]="'aba-' + ideia().id">
+        <div class="ideia-texto">
+          <p class="ideia-frase">{{ ideia().frase }}</p>
+          <ul>
+            @for (p of ideia().pontos; track p) {
+              <li>{{ p }}</li>
+            }
+          </ul>
+        </div>
+        <figure class="codigo">
+          <figcaption>{{ ideia().arquivo }}</figcaption>
+          <pre><code>{{ ideia().codigo }}</code></pre>
+        </figure>
+      </div>
+    </div>
+  </section>
+
+  <section id="ia">
+    <div class="cabecalho">
+      <h2>A parte de IA</h2>
+      <p>
+        Três peças diferentes que costumam ser confundidas. O resto do sistema enxerga todas elas por interfaces,
+        sem conhecer o provedor.
+      </p>
+    </div>
+    <div class="trio">
+      @for (item of ia; track item.sigla) {
+        <article class="cartao-ia">
+          <p class="sigla">{{ item.sigla }}</p>
+          <h3>{{ item.titulo }}</h3>
+          <p>{{ item.texto }}</p>
+          <ul class="lista-mono">
+            @for (x of item.itens; track x) {
+              <li>{{ x }}</li>
+            }
+          </ul>
+        </article>
+      }
+    </div>
+  </section>
+
+  <section id="mensageria">
+    <div class="cabecalho">
+      <h2>Kafka ou RabbitMQ</h2>
+      <p>
+        Os dois estão implementados atrás da mesma porta. Kafka é o padrão, porque os eventos de ticket interessam
+        a vários consumidores, o replay ajuda a reprocessar com um prompt novo e a ordem por ticket importa.
+        RabbitMQ atende cenários de fila de trabalho, com ack individual e roteamento flexível.
+      </p>
+    </div>
+    <div class="tabela-rolagem">
+      <table>
+        <thead>
+          <tr>
+            <th scope="col">Critério</th>
+            <th scope="col">Kafka <span class="selo">padrão</span></th>
+            <th scope="col">RabbitMQ</th>
+          </tr>
+        </thead>
+        <tbody>
+          @for (linha of brokers; track linha[0]) {
+            <tr>
+              <th scope="row">{{ linha[0] }}</th>
+              <td>{{ linha[1] }}</td>
+              <td>{{ linha[2] }}</td>
+            </tr>
+          }
+        </tbody>
+      </table>
+    </div>
+
+    <h3 class="subtitulo">Cada dado no banco que combina com ele</h3>
+    <div class="tabela-rolagem">
+      <table>
+        <thead>
+          <tr>
+            <th scope="col">Dado</th>
+            <th scope="col">Onde fica</th>
+            <th scope="col">Por quê</th>
+          </tr>
+        </thead>
+        <tbody>
+          @for (linha of dados; track linha[0]) {
+            <tr>
+              <th scope="row">{{ linha[0] }}</th>
+              <td>{{ linha[1] }}</td>
+              <td>{{ linha[2] }}</td>
+            </tr>
+          }
+        </tbody>
+      </table>
+    </div>
+  </section>
+
+  <section id="rodar">
+    <div class="cabecalho">
+      <h2>Rodar e observar</h2>
+      <p>
+        O projeto sobe sem nenhuma dependência externa, e com Docker Compose sobe o ambiente inteiro. Os traces da
+        API e do Worker aparecem no Jaeger como uma única linha do tempo.
+      </p>
+    </div>
+    <div class="comandos">
+      @for (r of rodar; track r.comando) {
+        <div class="comando">
+          <p class="comando-titulo">{{ r.titulo }}</p>
+          <div class="comando-linha">
+            <code>{{ r.comando }}</code>
+            <button type="button" class="botao botao-pequeno" (click)="copiar(r.comando)">
+              {{ copiado() === r.comando ? 'Copiado' : 'Copiar' }}
+            </button>
+          </div>
+          <p class="comando-nota">{{ r.nota }}</p>
+        </div>
+      }
+    </div>
+    <dl class="paineis">
+      @for (p of paineis; track p[0]) {
+        <div>
+          <dt>{{ p[0] }}</dt>
+          <dd>{{ p[1] }}</dd>
+        </div>
+      }
+    </dl>
+
+    <h3 class="subtitulo">Decisões de arquitetura</h3>
+    <ul class="adrs">
+      @for (a of adrs; track a[0]) {
+        <li>
+          <a [href]="repo + '/blob/main/docs/adr/' + a[2]" target="_blank" rel="noopener">
+            <span class="adr-id">{{ a[0] }}</span>
+            <span>{{ a[1] }}</span>
+          </a>
+        </li>
+      }
+    </ul>
+  </section>
+</main>
+
+<footer class="rodape">
+  <p>
+    Projeto de estudo de <b>Matheus Moreira Pessoa</b>.
+    <a href="https://www.linkedin.com/in/matheus-pessoa-80b42a1b6/" target="_blank" rel="noopener">LinkedIn</a>
+    ·
+    <a [href]="repo" target="_blank" rel="noopener">GitHub</a>
+  </p>
+  <p class="rodape-nota">Front-end em Angular. O conteúdo desta página vem do README, dos ADRs e do código do repositório.</p>
+</footer>
