@@ -149,6 +149,19 @@ export AI_API_KEY=sk-...
 docker compose up -d --build
 ```
 
+### API hospedada para demonstração
+
+Uma implantação pública temporária pode usar o modo offline e armazenamento em memória. Configure
+`ASPNETCORE_ENVIRONMENT=Production`, `Auth__DemoMode=true` e um segredo aleatório com pelo menos
+32 bytes em `Auth__DemoTokenKey`, usando o armazenamento de segredos do provedor de nuvem (nunca
+adicione esse valor ao repositório). Sem `Auth__Authority` ou o segredo válido, a API não inicia em
+produção; o endpoint de emissão de token não funciona sem a chave.
+
+Para obter um JWT, envie a chave somente no cabeçalho `X-Demo-Token-Key` para `POST /auth/dev-token`
+com corpo `{}` e use o `access_token` retornado como `Authorization: Bearer <token>`. Os dados ficam
+somente em memória e são perdidos quando o container reinicia ou escala para zero; não use esse modo
+para dados reais. Para produção, configure um provedor OIDC em `Auth__Authority`.
+
 ### Swagger, Scalar e Postman
 
 | Ferramenta | Endereço | Autenticação |

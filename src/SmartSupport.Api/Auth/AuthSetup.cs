@@ -1,5 +1,6 @@
 using System.IdentityModel.Tokens.Jwt;
 using System.Security.Claims;
+using System.Security.Cryptography;
 using System.Text;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.IdentityModel.Tokens;
@@ -26,6 +27,20 @@ public static class AuthSetup
         IConfiguration config, IHostEnvironment env)
     {
         var authority = config["Auth:Authority"];
+        var demoMode = config.GetValue<bool>("Auth:DemoMode");
+        var demoTokenKey = config["Auth:DemoTokenKey"];
+
+        if (!env.IsDevelopment() && string.IsNullOrWhiteSpace(authority) && !demoMode)
+            throw new InvalidOperationException("Auth:Authority must be configured outside Development.");
+
+        if (demoMode && string.IsNullOrWhiteSpace(authority))
+        {
+            var signingKey = config["Auth:DevSigningKey"] ?? demoTokenKey;
+            if (string.IsNullOrWhiteSpace(demoTokenKey) || Encoding.UTF8.GetByteCount(demoTokenKey) < 32)
+                throw new InvalidOperationException("Auth:DemoTokenKey must contain at least 32 bytes when demo mode is enabled.");
+            if (string.IsNullOrWhiteSpace(signingKey) || Encoding.UTF8.GetByteCount(signingKey) < 32)
+                throw new InvalidOperationException("Auth:DevSigningKey must contain at least 32 bytes when demo mode is enabled.");
+        }
 
         services.AddAuthentication(JwtBearerDefaults.AuthenticationScheme)
             .AddJwtBearer(o =>
@@ -59,11 +74,18 @@ public static class AuthSetup
     /// <summary>Emite tokens de teste. Mapeado apenas em Development.</summary>
     public static void MapDevTokenEndpoint(this WebApplication app)
     {
-        if (!app.Environment.IsDevelopment() || !string.IsNullOrWhiteSpace(app.Configuration["Auth:Authority"]))
+        var config = app.Configuration;
+        var demoMode = config.GetValue<bool>("Auth:DemoMode");
+        if ((!app.Environment.IsDevelopment() && !demoMode)
+            || !string.IsNullOrWhiteSpace(config["Auth:Authority"]))
             return;
 
-        app.MapPost("/auth/dev-token", (DevTokenRequest request, IConfiguration config) =>
+        app.MapPost("/auth/dev-token", (DevTokenRequest request, IConfiguration config, HttpContext context) =>
             {
+                var demoTokenKey = config["Auth:DemoTokenKey"];
+                if (demoMode && !HasValidDemoTokenKey(context, demoTokenKey))
+                    return Results.Unauthorized();
+
                 var scopes = request.Scopes is { Length: > 0 } s ? s : [Policies.TicketsRead, Policies.TicketsWrite];
                 var token = new JwtSecurityToken(
                     issuer: DevIssuer,
@@ -81,8 +103,20 @@ public static class AuthSetup
     private static bool HasScope(ClaimsPrincipal user, string scope) =>
         user.FindAll("scope").SelectMany(c => c.Value.Split(' ')).Contains(scope);
 
+    private static bool HasValidDemoTokenKey(HttpContext context, string? expectedKey)
+    {
+        if (string.IsNullOrWhiteSpace(expectedKey))
+            return false;
+
+        var suppliedKey = context.Request.Headers["X-Demo-Token-Key"].ToString();
+        return CryptographicOperations.FixedTimeEquals(
+            Encoding.UTF8.GetBytes(suppliedKey),
+            Encoding.UTF8.GetBytes(expectedKey));
+    }
+
     private static SymmetricSecurityKey DevSigningKey(IConfiguration config) =>
-        new(Encoding.UTF8.GetBytes(config["Auth:DevSigningKey"] ?? "dev-only-signing-key-change-me-0123456789"));
+        new(Encoding.UTF8.GetBytes(
+            config["Auth:DevSigningKey"] ?? config["Auth:DemoTokenKey"] ?? "dev-only-signing-key-change-me-0123456789"));
 
     public sealed record DevTokenRequest(string? Subject, string[]? Scopes);
 }
