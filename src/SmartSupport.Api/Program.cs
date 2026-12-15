@@ -37,8 +37,8 @@ var app = builder.Build();
 
 await using (var scope = app.Services.CreateAsyncScope())
 {
-    // Demo: cria o schema na subida. Em produção: migrations aplicadas no pipeline (job de pré-deploy).
-    await scope.ServiceProvider.GetRequiredService<SupportDbContext>().Database.EnsureCreatedAsync();
+    var db = scope.ServiceProvider.GetRequiredService<SupportDbContext>();
+    await DatabaseInitializer.InitializeAsync(db);
 }
 
 app.UseExceptionHandler();
