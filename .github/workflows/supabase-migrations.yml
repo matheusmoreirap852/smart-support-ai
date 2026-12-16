@@ -1,0 +1,48 @@
+name: supabase-migrations
+
+# Aplica as migrations de supabase/migrations no projeto Supabase.
+# - Pull request: mostra o que seria aplicado (dry-run), sem mudar nada.
+# - Push na main: aplica de verdade.
+#
+# Secret necessário (Settings > Secrets and variables > Actions):
+#   SUPABASE_DB_URL  string do "Session pooler" (botão Connect no dashboard), com a senha:
+#                    postgresql://postgres.<ref>:<senha>@aws-X-<regiao>.pooler.supabase.com:5432/postgres
+#                    Use o pooler: os runners do GitHub não têm IPv6 e a conexão direta falha.
+#                    Se a senha tiver caracteres especiais (@ : / #), codifique-os (ex.: @ -> %40).
+
+on:
+  push:
+    branches: [main]
+    paths: ["supabase/migrations/**", ".github/workflows/supabase-migrations.yml"]
+  pull_request:
+    paths: ["supabase/migrations/**", ".github/workflows/supabase-migrations.yml"]
+  workflow_dispatch:
+
+concurrency:
+  group: supabase-migrations
+  cancel-in-progress: false
+
+env:
+  SUPABASE_CLI: supabase@3.6.0
+  SUPABASE_DB_URL: ${{ secrets.SUPABASE_DB_URL }}
+
+jobs:
+  migrations:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Conferir secret
+        run: |
+          if [ -z "$SUPABASE_DB_URL" ]; then echo "::error::Secret SUPABASE_DB_URL não configurado"; exit 1; fi
+
+      - name: Migrations pendentes (dry-run)
+        run: npx -y "$SUPABASE_CLI" db push --remote="$SUPABASE_DB_URL" --dry-run
+
+      - name: Aplicar migrations
+        if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+        run: npx -y "$SUPABASE_CLI" db push --remote="$SUPABASE_DB_URL" --yes
