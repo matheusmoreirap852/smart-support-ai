@@ -193,7 +193,7 @@ public class JobSearchProviderTests
               "redirect_url":"https://adzuna.com.br/9","salary_min":8000,"salary_max":12000,
               "company":{"display_name":"ACME"},"location":{"display_name":"São Paulo"}}]}
             """);
-        var provider = new AdzunaJobSearchProvider(new HttpClient(handler), Options());
+        var provider = new AdzunaJobSearchProvider(new HttpClient(handler), EmptyCache(), Options());
 
         var results = await provider.SearchAsync(new JobSearchQuery("dev .net", "São Paulo", false), CancellationToken.None);
 
@@ -208,7 +208,7 @@ public class JobSearchProviderTests
 
     [Fact]
     public void Adzuna_WithoutKeys_IsNotConfigured() =>
-        new AdzunaJobSearchProvider(new HttpClient(), Options(o => o.AdzunaAppKey = null)).IsConfigured.Should().BeFalse();
+        new AdzunaJobSearchProvider(new HttpClient(), EmptyCache(), Options(o => o.AdzunaAppKey = null)).IsConfigured.Should().BeFalse();
 
     [Fact]
     public async Task Remotive_MapsResults_AsRemote()

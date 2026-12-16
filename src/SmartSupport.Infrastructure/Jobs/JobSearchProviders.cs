@@ -84,7 +84,8 @@ internal static partial class JobText
 }
 
 /// <summary>Adzuna: agrega vagas de vários sites, inclusive do Brasil. Requer app_id/app_key gratuitos.</summary>
-public sealed class AdzunaJobSearchProvider(HttpClient http, IOptions<JobSearchOptions> options) : IJobSearchProvider
+/// <remarks>Planos de teste da Adzuna têm poucas chamadas; cada busca fica 6 h em cache.</remarks>
+public sealed class AdzunaJobSearchProvider(HttpClient http, ICacheStore cache, IOptions<JobSearchOptions> options) : IJobSearchProvider
 {
     private readonly JobSearchOptions _options = options.Value;
 
@@ -95,16 +96,22 @@ public sealed class AdzunaJobSearchProvider(HttpClient http, IOptions<JobSearchO
     public async Task<IReadOnlyList<JobSearchResult>> SearchAsync(JobSearchQuery query, CancellationToken ct)
     {
         var keywords = query.RemoteOnly ? $"{query.Keywords} remoto" : query.Keywords;
-        var url = $"https://api.adzuna.com/v1/api/jobs/{Uri.EscapeDataString(_options.AdzunaCountry)}/search/{Math.Max(1, query.Page)}" +
-                  $"?app_id={Uri.EscapeDataString(_options.AdzunaAppId!)}&app_key={Uri.EscapeDataString(_options.AdzunaAppKey!)}" +
-                  $"&results_per_page={_options.ResultsPerSource}&what={Uri.EscapeDataString(keywords)}&sort_by=date" +
+        var path = $"{Uri.EscapeDataString(_options.AdzunaCountry)}/search/{Math.Max(1, query.Page)}";
+        var filters = $"&results_per_page={_options.ResultsPerSource}&what={Uri.EscapeDataString(keywords)}&sort_by=date" +
                   (string.IsNullOrWhiteSpace(query.Location) ? string.Empty : $"&where={Uri.EscapeDataString(query.Location)}") +
                   (query.PostedWithinDays is { } days ? $"&max_days_old={days}" : string.Empty) +
                   (query.MinSalary is { } min ? $"&salary_min={(int)min}" : string.Empty) +
                   (query.Contract == ContractType.Clt ? "&permanent=1" : query.Contract is ContractType.Pj or ContractType.Temporary ? "&contract=1" : string.Empty);
 
+        // A chave do cache não leva as credenciais.
+        var cacheKey = $"jobs:adzuna:{path}?{filters}".ToLowerInvariant();
+        var cached = await cache.GetAsync<List<JobSearchResult>>(cacheKey, ct);
+        if (cached is not null) return cached;
+
+        var url = $"https://api.adzuna.com/v1/api/jobs/{path}" +
+                  $"?app_id={Uri.EscapeDataString(_options.AdzunaAppId!)}&app_key={Uri.EscapeDataString(_options.AdzunaAppKey!)}" + filters;
         var response = await http.GetFromJsonAsync<AdzunaResponse>(url, ct);
-        return (response?.Results ?? []).Select(r => new JobSearchResult(
+        var results = (response?.Results ?? []).Select(r => new JobSearchResult(
             JobSource.Adzuna,
             r.Id,
             JobText.ToPlainText(r.Title),
@@ -116,6 +123,8 @@ public sealed class AdzunaJobSearchProvider(HttpClient http, IOptions<JobSearchO
             JobText.ToPlainText(r.Description),
             r.Created,
             SalaryMin: r.SalaryMin)).ToList();
+        await cache.SetAsync(cacheKey, results, TimeSpan.FromHours(6), ct);
+        return results;
     }
 
     private static string? Salary(decimal? min, decimal? max)
