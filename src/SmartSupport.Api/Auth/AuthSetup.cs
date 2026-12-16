@@ -11,6 +11,7 @@ public static class Policies
 {
     public const string TicketsRead = "tickets:read";
     public const string TicketsWrite = "tickets:write";
+    public const string TicketsAccess = "tickets.access";
 }
 
 /// <summary>
@@ -65,8 +66,10 @@ public static class AuthSetup
             });
 
         services.AddAuthorizationBuilder()
-            .AddPolicy(Policies.TicketsRead, p => p.RequireAssertion(ctx => HasScope(ctx.User, Policies.TicketsRead)))
-            .AddPolicy(Policies.TicketsWrite, p => p.RequireAssertion(ctx => HasScope(ctx.User, Policies.TicketsWrite)));
+            .AddPolicy(Policies.TicketsRead, p => p.RequireAssertion(ctx =>
+                HasScope(ctx.User, Policies.TicketsRead) || HasScope(ctx.User, Policies.TicketsAccess)))
+            .AddPolicy(Policies.TicketsWrite, p => p.RequireAssertion(ctx =>
+                HasScope(ctx.User, Policies.TicketsWrite) || HasScope(ctx.User, Policies.TicketsAccess)));
 
         return services;
     }
@@ -101,7 +104,10 @@ public static class AuthSetup
     }
 
     private static bool HasScope(ClaimsPrincipal user, string scope) =>
-        user.FindAll("scope").SelectMany(c => c.Value.Split(' ')).Contains(scope);
+        user.FindAll("scope")
+            .Concat(user.FindAll("scp"))
+            .SelectMany(c => c.Value.Split(' ', StringSplitOptions.RemoveEmptyEntries))
+            .Contains(scope, StringComparer.Ordinal);
 
     private static bool HasValidDemoTokenKey(HttpContext context, string? expectedKey)
     {

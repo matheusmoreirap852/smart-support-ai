@@ -1,11 +1,12 @@
 import { ChangeDetectionStrategy, Component, computed, signal } from '@angular/core';
 import { ArchitectureMap } from './architecture-map';
+import { TicketConsole } from './ticket-console';
 import { TriageFlow } from './triage-flow';
 import { ADRS, BROKERS, DADOS, IA, IDEIAS, PAINEIS, REPO, RODAR } from './data';
 
 @Component({
   selector: 'app-root',
-  imports: [ArchitectureMap, TriageFlow],
+  imports: [ArchitectureMap, TicketConsole, TriageFlow],
   templateUrl: './app.html',
   changeDetection: ChangeDetectionStrategy.OnPush,
 })

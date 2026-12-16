@@ -162,6 +162,30 @@ com corpo `{}` e use o `access_token` retornado como `Authorization: Bearer <tok
 somente em memória e são perdidos quando o container reinicia ou escala para zero; não use esse modo
 para dados reais. Para produção, configure um provedor OIDC em `Auth__Authority`.
 
+### Front-end: autenticação e uso da API
+
+O front-end usa MSAL Browser com Authorization Code + PKCE, armazena o estado da sessão em
+`sessionStorage` e nunca recebe a chave de demo. Para habilitar o login:
+
+1. No Microsoft Entra, registre um aplicativo para a API. Em **Expose an API**, defina o URI
+   `api://<API_CLIENT_ID>` e crie o escopo delegado `tickets.access`.
+2. Registre um segundo aplicativo como SPA. Adicione a URI de redirecionamento do site
+   (em produção: `https://matheusmoreirap852.github.io/smart-support-ai/`) e conceda a permissão
+   delegada `api://<API_CLIENT_ID>/tickets.access`.
+3. Configure `web/public/config.json` com o `tenantId`, o `clientId` do aplicativo SPA e o escopo
+   completo da API. Esses identificadores são públicos; não coloque segredos de cliente nesse arquivo.
+4. Configure a API com `Auth__Authority=https://login.microsoftonline.com/<TENANT_ID>/v2.0`,
+   `Auth__Audience=<API_CLIENT_ID>` (o audience do token v2 é o client ID da API) e
+   `Cors__AllowedOrigins__0=https://matheusmoreirap852.github.io`.
+   Para desenvolvimento local, permita também `http://localhost:4200`.
+5. Publique a API e o front-end. A seção **Tickets** permite entrar, criar tickets e consultar os
+   50 mais recentes. O escopo delegado `tickets.access` autoriza leitura e escrita; a API aceita o
+   claim `scp` do Entra e preserva os escopos `tickets:read`/`tickets:write` do modo de desenvolvimento.
+
+O endpoint público de listagem mostra tickets para qualquer usuário que tenha o escopo de leitura.
+Use somente dados de demonstração até implementar autorização por proprietário/fila e persistência
+apropriada para o seu modelo de suporte.
+
 ### Swagger, Scalar e Postman
 
 | Ferramenta | Endereço | Autenticação |

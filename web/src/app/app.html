@@ -6,6 +6,7 @@
     <a href="#ideias">Arquitetura</a>
     <a href="#ia">IA</a>
     <a href="#mensageria">Mensageria</a>
+    <a href="#tickets">Tickets</a>
     <a href="#rodar">Rodar</a>
   </nav>
   <a class="botao botao-principal" [href]="repo" target="_blank" rel="noopener">Código no GitHub</a>
@@ -49,6 +50,17 @@
       </p>
     </div>
     <app-triage-flow />
+  </section>
+
+  <section id="tickets">
+    <div class="cabecalho">
+      <h2>Experimente a API</h2>
+      <p>
+        Entre com sua conta Microsoft para abrir tickets e acompanhar o resultado da triagem. O navegador obtém
+        um token delegado do Entra ID; a chave de demonstração nunca é enviada ao front-end.
+      </p>
+    </div>
+    <app-ticket-console />
   </section>
 
   <section id="ideias">
