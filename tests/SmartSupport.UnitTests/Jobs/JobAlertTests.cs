@@ -124,8 +124,10 @@ public class JobAlertTests
     public void Last_scheduled_uses_8am_in_Sao_Paulo(int utcHour, string expected)
     {
         var (alerts, _, _, _, _) = Build();
-        alerts.LastScheduled(new DateTimeOffset(2026, 12, 16, utcHour, 0, 0, TimeSpan.Zero))
-            .Should().Be(DateTimeOffset.Parse(expected));
+        var scheduled = alerts.LastScheduled(new DateTimeOffset(2026, 12, 16, utcHour, 0, 0, TimeSpan.Zero));
+        scheduled.Should().Be(DateTimeOffset.Parse(expected));
+        scheduled.Offset.Should().Be(TimeSpan.Zero); // o Npgsql recusa offset diferente de zero
+        alerts.NextRun(scheduled).Offset.Should().Be(TimeSpan.Zero);
     }
 
     [Fact]

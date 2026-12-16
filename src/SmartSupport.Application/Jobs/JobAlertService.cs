@@ -178,7 +178,8 @@ public sealed class JobAlertService(
         var local = TimeZoneInfo.ConvertTime(now, zone);
         var today = new DateTime(local.Year, local.Month, local.Day, Math.Clamp(options.Hour, 0, 23), 0, 0, DateTimeKind.Unspecified);
         var scheduled = new DateTimeOffset(today, zone.GetUtcOffset(today));
-        return scheduled <= now ? scheduled : scheduled.AddDays(-1);
+        // Sempre em UTC: o Npgsql só grava DateTimeOffset com offset 0 em 'timestamp with time zone'.
+        return (scheduled <= now ? scheduled : scheduled.AddDays(-1)).ToUniversalTime();
     }
 
     public DateTimeOffset NextRun(DateTimeOffset now) => LastScheduled(now).AddDays(1);
