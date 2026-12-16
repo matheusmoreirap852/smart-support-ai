@@ -13,6 +13,10 @@ using SmartSupport.Infrastructure.Persistence;
 
 var builder = WebApplication.CreateBuilder(args);
 
+var allowedOrigins = builder.Configuration.GetSection("Cors:AllowedOrigins").Get<string[]>() ?? [];
+builder.Services.AddCors(options => options.AddPolicy("Frontend", policy =>
+    policy.WithOrigins(allowedOrigins).AllowAnyHeader().AllowAnyMethod()));
+
 builder.Services
     .AddApplication()
     .AddInfrastructure(builder.Configuration)
@@ -37,11 +41,12 @@ var app = builder.Build();
 
 await using (var scope = app.Services.CreateAsyncScope())
 {
-    // Demo: cria o schema na subida. Em produção: migrations aplicadas no pipeline (job de pré-deploy).
-    await scope.ServiceProvider.GetRequiredService<SupportDbContext>().Database.EnsureCreatedAsync();
+    var db = scope.ServiceProvider.GetRequiredService<SupportDbContext>();
+    await DatabaseInitializer.InitializeAsync(db);
 }
 
 app.UseExceptionHandler();
+app.UseCors("Frontend");
 app.UseAuthentication();
 app.UseAuthorization();
 
@@ -63,6 +68,7 @@ app.UseSwaggerUI(o =>
 app.MapGet("/", () => Results.Redirect("/swagger")).ExcludeFromDescription();
 
 app.MapTicketEndpoints();
+app.MapJobOpportunityEndpoints();
 app.MapAssistantEndpoints();
 app.MapDevTokenEndpoint();
 app.MapGraphQL("/graphql");

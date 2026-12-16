@@ -149,6 +149,51 @@ export AI_API_KEY=sk-...
 docker compose up -d --build
 ```
 
+### API hospedada para demonstração
+
+Uma implantação pública temporária pode usar o modo offline e armazenamento em memória. Configure
+`ASPNETCORE_ENVIRONMENT=Production`, `Auth__DemoMode=true` e um segredo aleatório com pelo menos
+32 bytes em `Auth__DemoTokenKey`, usando o armazenamento de segredos do provedor de nuvem (nunca
+adicione esse valor ao repositório). Sem `Auth__Authority` ou o segredo válido, a API não inicia em
+produção; o endpoint de emissão de token não funciona sem a chave.
+
+Para obter um JWT, envie a chave somente no cabeçalho `X-Demo-Token-Key` para `POST /auth/dev-token`
+com corpo `{}` e use o `access_token` retornado como `Authorization: Bearer <token>`. Os dados ficam
+somente em memória e são perdidos quando o container reinicia ou escala para zero; não use esse modo
+para dados reais. Para produção, configure um provedor OIDC em `Auth__Authority`.
+
+### Front-end: autenticação e uso da API
+
+O front-end usa MSAL Browser com Authorization Code + PKCE, armazena o estado da sessão em
+`sessionStorage` e nunca recebe a chave de demo. Para habilitar o login:
+
+1. No Microsoft Entra, registre um aplicativo para a API. Em **Expose an API**, defina o URI
+   `api://<API_CLIENT_ID>` e crie os escopos delegados `tickets.access` e `jobs.access`.
+2. Registre um segundo aplicativo como SPA. Adicione a URI de redirecionamento do site
+   (em produção: `https://matheusmoreirap852.github.io/smart-support-ai/`) e conceda as permissões
+   delegadas `api://<API_CLIENT_ID>/tickets.access` e `api://<API_CLIENT_ID>/jobs.access`.
+3. Configure `web/public/config.json` com o `tenantId`, o `clientId` do aplicativo SPA e os escopos
+   completos da API (`apiScope` e `jobsApiScope`). Esses identificadores são públicos; não coloque
+   segredos de cliente nesse arquivo.
+4. Configure a API com `Auth__Authority=https://login.microsoftonline.com/<TENANT_ID>/v2.0`,
+   `Auth__Audience=<API_CLIENT_ID>` (o audience do token v2 é o client ID da API) e
+   `Cors__AllowedOrigins__0=https://matheusmoreirap852.github.io`.
+   Para desenvolvimento local, permita também `http://localhost:4200`.
+5. Publique a API e o front-end. A seção **Tickets** permite entrar, criar tickets e consultar os
+   50 mais recentes. A seção **Vagas** permite cadastrar oportunidades manualmente, acompanhar a
+   etapa da candidatura, anotar a versão do currículo e marcar a vaga como aberta ou fechada. As
+   vagas são isoladas por usuário autenticado. `tickets.access` autoriza leitura e escrita de tickets;
+   `jobs.access` autoriza leitura e escrita de vagas. A API aceita o claim `scp` do Entra e preserva
+   os escopos `tickets:read`/`tickets:write` do modo de desenvolvimento.
+
+O armazenamento em memória é apenas para desenvolvimento e perde as vagas quando o processo reinicia.
+Antes de habilitar o módulo em uma implantação persistente, configure um banco de dados isolado para
+teste e aplique as migrations; não reutilize uma base de produção sem planejamento.
+
+O endpoint público de listagem mostra tickets para qualquer usuário que tenha o escopo de leitura.
+Use somente dados de demonstração até implementar autorização por proprietário/fila e persistência
+apropriada para o seu modelo de suporte.
+
 ### Swagger, Scalar e Postman
 
 | Ferramenta | Endereço | Autenticação |

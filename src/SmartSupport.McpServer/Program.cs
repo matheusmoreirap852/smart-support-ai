@@ -31,7 +31,10 @@ builder.Services
 var host = builder.Build();
 
 await using (var scope = host.Services.CreateAsyncScope())
-    await scope.ServiceProvider.GetRequiredService<SupportDbContext>().Database.EnsureCreatedAsync();
+{
+    var db = scope.ServiceProvider.GetRequiredService<SupportDbContext>();
+    await DatabaseInitializer.InitializeAsync(db);
+}
 
 await host.RunAsync();
 
