@@ -240,6 +240,67 @@ export interface Dashboard {
   tips: string[];
 }
 
+export type AlertMatchStatus = 'New' | 'Seen' | 'Saved' | 'Dismissed';
+
+/** Rotina: busca salva que roda sozinha todo dia e guarda as vagas que ainda não tinham aparecido. */
+export interface JobAlert {
+  id: string;
+  name: string;
+  keywords: string;
+  location: string | null;
+  workplace: Workplace | null;
+  seniority: Seniority | null;
+  contract: ContractType | null;
+  minSalary: number | null;
+  sources: JobSource[];
+  enabled: boolean;
+  createdAt: string;
+  lastRunAt: string | null;
+  lastRunNew: number;
+  lastRunError: string | null;
+  newCount: number;
+  nextRunAt: string | null;
+}
+
+export interface JobAlertRequest {
+  name: string | null;
+  keywords: string;
+  location: string | null;
+  workplace: Workplace | null;
+  seniority: Seniority | null;
+  contract: ContractType | null;
+  minSalary: number | null;
+  sources: JobSource[] | null;
+  enabled: boolean;
+}
+
+export interface JobAlertMatch {
+  id: string;
+  alertId: string;
+  source: JobSource;
+  externalId: string;
+  title: string;
+  company: string;
+  location: string | null;
+  isRemote: boolean;
+  workplace: Workplace;
+  seniority: Seniority | null;
+  contract: ContractType | null;
+  salary: string | null;
+  url: string;
+  description: string;
+  publishedAt: string | null;
+  foundAt: string;
+  status: AlertMatchStatus;
+}
+
+export interface JobAlertRun {
+  alertId: string;
+  newMatches: number;
+  found: number;
+  error: string | null;
+}
+
 @Injectable({ providedIn: 'root' })
 export class JobApiService {
   private readonly http = inject(HttpClient);
@@ -301,6 +362,43 @@ export class JobApiService {
 
   deleteApplication(id: string): Promise<void> {
     return this.send<void>('DELETE', `/applications/${encodeURIComponent(id)}`, null);
+  }
+
+  listAlerts(): Promise<JobAlert[]> {
+    return this.get<JobAlert[]>('/alerts');
+  }
+
+  createAlert(body: JobAlertRequest): Promise<JobAlert> {
+    return this.send<JobAlert>('POST', '/alerts', body);
+  }
+
+  createPresetAlerts(): Promise<JobAlert[]> {
+    return this.send<JobAlert[]>('POST', '/alerts/presets', null);
+  }
+
+  updateAlert(id: string, body: JobAlertRequest): Promise<JobAlert> {
+    return this.send<JobAlert>('PUT', `/alerts/${encodeURIComponent(id)}`, body);
+  }
+
+  deleteAlert(id: string): Promise<void> {
+    return this.send<void>('DELETE', `/alerts/${encodeURIComponent(id)}`, null);
+  }
+
+  runAlert(id: string): Promise<JobAlertRun> {
+    return this.send<JobAlertRun>('POST', `/alerts/${encodeURIComponent(id)}/run`, null);
+  }
+
+  listMatches(status: AlertMatchStatus | null = null): Promise<JobAlertMatch[]> {
+    const params = status ? new HttpParams().set('status', status) : undefined;
+    return this.get<JobAlertMatch[]>('/alerts/matches', params);
+  }
+
+  setMatchStatus(id: string, status: AlertMatchStatus): Promise<JobAlertMatch> {
+    return this.send<JobAlertMatch>('POST', `/alerts/matches/${encodeURIComponent(id)}/status`, { status });
+  }
+
+  markAllMatchesSeen(): Promise<{ updated: number }> {
+    return this.send<{ updated: number }>('POST', '/alerts/matches/seen', null);
   }
 
   listResumes(): Promise<Resume[]> {

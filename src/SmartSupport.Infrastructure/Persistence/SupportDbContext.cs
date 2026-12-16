@@ -20,6 +20,8 @@ public sealed class SupportDbContext(DbContextOptions<SupportDbContext> options)
     public DbSet<JobOpportunity> JobOpportunities => Set<JobOpportunity>();
     public DbSet<JobApplication> JobApplications => Set<JobApplication>();
     public DbSet<ApplicationEvent> JobApplicationEvents => Set<ApplicationEvent>();
+    public DbSet<JobAlert> JobAlerts => Set<JobAlert>();
+    public DbSet<JobAlertMatch> JobAlertMatches => Set<JobAlertMatch>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
@@ -29,6 +31,8 @@ public sealed class SupportDbContext(DbContextOptions<SupportDbContext> options)
         modelBuilder.ApplyConfiguration(new JobOpportunityConfiguration());
         modelBuilder.ApplyConfiguration(new JobApplicationConfiguration());
         modelBuilder.ApplyConfiguration(new ApplicationEventConfiguration());
+        modelBuilder.ApplyConfiguration(new JobAlertConfiguration());
+        modelBuilder.ApplyConfiguration(new JobAlertMatchConfiguration());
     }
 }
 

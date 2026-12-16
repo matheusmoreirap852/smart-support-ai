@@ -31,6 +31,8 @@ public static class DependencyInjection
         });
         services.AddScoped<ITicketRepository, EfTicketRepository>();
         services.AddScoped<IJobTrackerRepository, EfJobTrackerRepository>();
+        services.AddScoped<IJobAlertRepository, EfJobAlertRepository>();
+        services.AddSingleton(config.GetSection(JobAlertOptions.Section).Get<JobAlertOptions>() ?? new JobAlertOptions());
 
         // Busca de vagas. Sem chave: Remotive, Arbeitnow e repositórios do GitHub. Com chave gratuita: Adzuna, Jooble, Careerjet e JSearch.
         services.Configure<JobSearchOptions>(config.GetSection(JobSearchOptions.Section));

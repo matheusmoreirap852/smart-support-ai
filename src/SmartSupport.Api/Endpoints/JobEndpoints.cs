@@ -59,6 +59,51 @@ public static class JobEndpoints
         group.MapGet("/sources", (JobTrackerService svc) => Results.Ok(svc.Sources()))
             .WithSummary("Fontes de vagas e se cada uma está configurada.");
 
+        // rotinas (buscas salvas que rodam todo dia) e vagas novas encontradas por elas
+        group.MapGet("/alerts", async (ClaimsPrincipal user, JobAlertService svc, CancellationToken ct) =>
+                Results.Ok(await svc.ListAsync(Owner(user), ct)))
+            .WithSummary("Lista suas rotinas de busca, com a quantidade de vagas novas e a próxima execução.");
+
+        group.MapPost("/alerts", async (JobAlertRequest body, ClaimsPrincipal user, JobAlertService svc, CancellationToken ct) =>
+            {
+                var result = await svc.CreateAsync(Owner(user), body, ct);
+                return result.IsSuccess ? Results.Created($"/api/v1/jobs/alerts/{result.Value!.Id}", result.Value) : result.Error.ToProblem();
+            })
+            .WithSummary("Cria uma rotina: uma busca salva que roda sozinha todo dia.");
+
+        group.MapPost("/alerts/presets", async (ClaimsPrincipal user, JobAlertService svc, CancellationToken ct) =>
+                Results.Ok(await svc.CreatePresetsAsync(Owner(user), ct)))
+            .WithSummary("Cria as rotinas sugeridas (.NET e Angular) que você ainda não tem.");
+
+        group.MapPut("/alerts/{id:guid}", async (Guid id, JobAlertRequest body, ClaimsPrincipal user, JobAlertService svc, CancellationToken ct) =>
+                (await svc.UpdateAsync(Owner(user), id, body, ct)).ToHttp())
+            .WithSummary("Altera uma rotina (filtros, nome, ligada ou desligada).");
+
+        group.MapDelete("/alerts/{id:guid}", async (Guid id, ClaimsPrincipal user, JobAlertService svc, CancellationToken ct) =>
+            {
+                var result = await svc.DeleteAsync(Owner(user), id, ct);
+                return result.IsSuccess ? Results.NoContent() : result.Error.ToProblem();
+            })
+            .WithSummary("Exclui uma rotina e as vagas que ela encontrou.");
+
+        group.MapPost("/alerts/{id:guid}/run", async (Guid id, ClaimsPrincipal user, JobAlertService svc, CancellationToken ct) =>
+                (await svc.RunNowAsync(Owner(user), id, ct)).ToHttp())
+            .WithSummary("Roda a rotina agora e guarda as vagas que ainda não tinham aparecido.");
+
+        group.MapGet("/alerts/matches", async (AlertMatchStatus? status, Guid? alertId, ClaimsPrincipal user, JobAlertService svc,
+                    CancellationToken ct) =>
+                Results.Ok(await svc.ListMatchesAsync(Owner(user), status, alertId, ct)))
+            .WithSummary("Vagas encontradas pelas rotinas (sem status: todas menos as descartadas).");
+
+        group.MapPost("/alerts/matches/{id:guid}/status", async (Guid id, MatchStatusRequest body, ClaimsPrincipal user,
+                    JobAlertService svc, CancellationToken ct) =>
+                (await svc.SetMatchStatusAsync(Owner(user), id, body.Status, ct)).ToHttp())
+            .WithSummary("Marca uma vaga encontrada como vista, salva ou descartada.");
+
+        group.MapPost("/alerts/matches/seen", async (ClaimsPrincipal user, JobAlertService svc, CancellationToken ct) =>
+                Results.Ok(new { updated = await svc.MarkAllSeenAsync(Owner(user), ct) }))
+            .WithSummary("Marca todas as vagas novas como vistas.");
+
         // candidaturas
         group.MapGet("/applications", async (ApplicationStatus? status, ClaimsPrincipal user, JobTrackerService svc, CancellationToken ct) =>
                 Results.Ok(await svc.ListApplicationsAsync(Owner(user), status, ct)))

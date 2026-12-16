@@ -283,8 +283,15 @@ desligadas até a chave ser configurada (no Container App, como secret referenci
 O LinkedIn não tem API pública de vagas; as vagas dele chegam pelo JSearch. Remotive e Arbeitnow ficam 30 min em
 cache, GitHub 10 min e JSearch 1 h.
 
+**Rotinas (Novas vagas):** buscas salvas que rodam sozinhas todo dia às 8h de Brasília (`JobAlerts__Hour`,
+`JobAlerts__TimeZone`). Cada execução guarda só as vagas que ainda não tinham aparecido (mesmo título e empresa contam
+como a mesma vaga, e o que já está nas candidaturas fica de fora). Na aba **Novas vagas** dá para criar as rotinas
+sugeridas de .NET e Angular, rodar na hora, salvar, marcar candidatura ou descartar. A API confere as rotinas
+pendentes ao subir e a cada 30 min; como a Container App pode ficar com zero réplicas, o workflow `job-alerts`
+acorda a API às 8h (URL na variável de repositório `API_BASE_URL`, opcional).
+
 **Banco:** as tabelas ficam no schema `app` (`resumes`, `job_opportunities`, `job_applications`,
-`job_application_events`). No Supabase, o schema `public` é exposto pela Data API; por isso a migration
+`job_application_events`, `job_alerts`, `job_alert_matches`). No Supabase, o schema `public` é exposto pela Data API; por isso a migration
 `JobTracker` também move `tickets` de `public` para `app` e substitui a tabela `public.job_opportunities` da
 migration `AddJobOpportunities`: as vagas que existirem nela são copiadas para o novo modelo (etapa vira status,
 versão do currículo vai para as anotações) antes de a tabela antiga ser removida. A API aplica as migrations ao

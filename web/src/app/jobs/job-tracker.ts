@@ -3,13 +3,14 @@ import { AuthService } from '../auth.service';
 import { ApplicationDrawer } from './application-drawer';
 import { JobApplications } from './job-applications';
 import { JobDashboard } from './job-dashboard';
+import { JobAlerts } from './job-alerts';
 import { JobSearch } from './job-search';
 import { JobResumes } from './job-resumes';
 import { JobStore, JobTab } from './job-store';
 
 @Component({
   selector: 'app-job-tracker',
-  imports: [JobDashboard, JobSearch, JobApplications, JobResumes, ApplicationDrawer],
+  imports: [JobDashboard, JobAlerts, JobSearch, JobApplications, JobResumes, ApplicationDrawer],
   template: `
     <header class="topo vagas-topo">
       <a class="marca" href="#inicio">Minhas <span>vagas</span></a>
@@ -21,7 +22,9 @@ import { JobStore, JobTab } from './job-store';
               [class.nav-ativo]="store.tab() === t.id"
               [attr.aria-current]="store.tab() === t.id ? 'page' : null"
               (click)="$event.preventDefault(); store.tab.set(t.id)"
-              >{{ t.label }}</a
+              >{{ t.label }}@if (t.id === 'novas' && store.newMatches() > 0) {
+                <span class="vagas-badge">{{ store.newMatches() }}</span>
+              }</a
             >
           }
         </nav>
@@ -61,6 +64,7 @@ import { JobStore, JobTab } from './job-store';
         }
         @switch (store.tab()) {
           @case ('painel') { <app-job-dashboard /> }
+          @case ('novas') { <app-job-alerts /> }
           @case ('buscar') { <app-job-search /> }
           @case ('candidaturas') { <app-job-applications /> }
           @case ('curriculos') { <app-job-resumes /> }
@@ -80,6 +84,7 @@ export class JobTracker {
   protected readonly signingIn = signal(false);
   protected readonly tabs: { id: JobTab; label: string }[] = [
     { id: 'painel', label: 'Painel' },
+    { id: 'novas', label: 'Novas vagas' },
     { id: 'buscar', label: 'Buscar vagas' },
     { id: 'candidaturas', label: 'Candidaturas' },
     { id: 'curriculos', label: 'Currículos' },
