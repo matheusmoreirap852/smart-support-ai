@@ -1,4 +1,6 @@
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.DependencyInjection.Extensions;
+using SmartSupport.Application.Jobs;
 using SmartSupport.Application.Tickets;
 
 namespace SmartSupport.Application;
@@ -14,6 +16,8 @@ public static class DependencyInjection
         services.AddScoped<TriageTicketHandler>();
         services.AddScoped<ResolveTicketHandler>();
         services.AddScoped<AskAssistantHandler>();
+        services.TryAddSingleton(TimeProvider.System);
+        services.AddScoped<JobTrackerService>();
         return services;
     }
 }

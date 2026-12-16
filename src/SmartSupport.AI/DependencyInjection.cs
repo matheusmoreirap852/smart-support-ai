@@ -6,6 +6,8 @@ using Microsoft.Extensions.Options;
 using Microsoft.SemanticKernel;
 using Microsoft.SemanticKernel.ChatCompletion;
 using SmartSupport.AI.Assistant;
+using SmartSupport.AI.Jobs;
+using SmartSupport.Application.Jobs;
 using SmartSupport.AI.Rag;
 using SmartSupport.AI.Triage;
 using SmartSupport.Application.Abstractions;
@@ -23,6 +25,7 @@ public static class DependencyInjection
         var options = config.GetSection(AiOptions.Section).Get<AiOptions>() ?? new AiOptions();
         services.AddSingleton(options);
         services.AddSingleton<HeuristicTriageService>();
+        services.AddSingleton<KeywordResumeAnalyzer>();
 
         if (options.IsOnline)
         {
@@ -44,12 +47,14 @@ public static class DependencyInjection
                 new ProviderEmbeddingService(sp.GetRequiredService<IEmbeddingGenerator<string, Embedding<float>>>()));
             services.AddSingleton<ITicketTriageService, LlmTicketTriageService>();
             services.AddSingleton<ISupportAssistant, SemanticKernelSupportAssistant>();
+            services.AddSingleton<IResumeAnalyzer, LlmResumeAnalyzer>();
         }
         else
         {
             services.AddSingleton<IEmbeddingService, HashingEmbeddingService>();
             services.AddSingleton<ITicketTriageService>(sp => sp.GetRequiredService<HeuristicTriageService>());
             services.AddSingleton<ISupportAssistant, ExtractiveSupportAssistant>();
+            services.AddSingleton<IResumeAnalyzer>(sp => sp.GetRequiredService<KeywordResumeAnalyzer>());
         }
 
         services.AddSingleton<IKnowledgeBase, VectorKnowledgeBase>();

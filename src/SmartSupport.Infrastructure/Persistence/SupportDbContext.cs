@@ -1,16 +1,35 @@
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Metadata.Builders;
 using SmartSupport.Application.Abstractions;
+using SmartSupport.Domain.Jobs;
 using SmartSupport.Domain.Tickets;
+using SmartSupport.Infrastructure.Jobs;
 
 namespace SmartSupport.Infrastructure.Persistence;
 
 public sealed class SupportDbContext(DbContextOptions<SupportDbContext> options) : DbContext(options)
 {
-    public DbSet<Ticket> Tickets => Set<Ticket>();
+    /// <summary>
+    /// Schema próprio da aplicação. No Supabase, o schema "public" é exposto pela Data API (PostgREST);
+    /// mantendo as tabelas em "app", elas só são acessíveis pela API .NET.
+    /// </summary>
+    public const string Schema = "app";
 
-    protected override void OnModelCreating(ModelBuilder modelBuilder) =>
+    public DbSet<Ticket> Tickets => Set<Ticket>();
+    public DbSet<Resume> Resumes => Set<Resume>();
+    public DbSet<JobOpportunity> JobOpportunities => Set<JobOpportunity>();
+    public DbSet<JobApplication> JobApplications => Set<JobApplication>();
+    public DbSet<ApplicationEvent> JobApplicationEvents => Set<ApplicationEvent>();
+
+    protected override void OnModelCreating(ModelBuilder modelBuilder)
+    {
+        modelBuilder.HasDefaultSchema(Schema);
         modelBuilder.ApplyConfiguration(new TicketConfiguration());
+        modelBuilder.ApplyConfiguration(new ResumeConfiguration());
+        modelBuilder.ApplyConfiguration(new JobOpportunityConfiguration());
+        modelBuilder.ApplyConfiguration(new JobApplicationConfiguration());
+        modelBuilder.ApplyConfiguration(new ApplicationEventConfiguration());
+    }
 }
 
 /// <summary>Mapeamento do agregado sem poluir o domínio com atributos de ORM.</summary>

@@ -23,6 +23,7 @@
   <ItemGroup>
     <ProjectReference Include="..\..\src\SmartSupport.Application\SmartSupport.Application.csproj" />
     <ProjectReference Include="..\..\src\SmartSupport.AI\SmartSupport.AI.csproj" />
+    <ProjectReference Include="..\..\src\SmartSupport.Infrastructure\SmartSupport.Infrastructure.csproj" />
   </ItemGroup>
 
 </Project>
