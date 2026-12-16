@@ -5,6 +5,8 @@ using MongoDB.Driver;
 using SmartSupport.Application.Abstractions;
 using SmartSupport.Infrastructure.Caching;
 using SmartSupport.Infrastructure.Conversations;
+using SmartSupport.Infrastructure.Jobs;
+using SmartSupport.Application.Jobs;
 using SmartSupport.Infrastructure.Messaging;
 using SmartSupport.Infrastructure.Persistence;
 
@@ -28,7 +30,16 @@ public static class DependencyInjection
                 o.UseNpgsql(postgres, npg => npg.EnableRetryOnFailure(3));
         });
         services.AddScoped<ITicketRepository, EfTicketRepository>();
-        services.AddScoped<IJobOpportunityRepository, EfJobOpportunityRepository>();
+        services.AddScoped<IJobTrackerRepository, EfJobTrackerRepository>();
+
+        // Busca de vagas em fontes gratuitas (Adzuna precisa de chave; Remotive e Arbeitnow não)
+        services.Configure<JobSearchOptions>(config.GetSection(JobSearchOptions.Section));
+        services.AddHttpClient<AdzunaJobSearchProvider>(ConfigureJobClient);
+        services.AddHttpClient<RemotiveJobSearchProvider>(ConfigureJobClient);
+        services.AddHttpClient<ArbeitnowJobSearchProvider>(ConfigureJobClient);
+        services.AddTransient<IJobSearchProvider>(sp => sp.GetRequiredService<AdzunaJobSearchProvider>());
+        services.AddTransient<IJobSearchProvider>(sp => sp.GetRequiredService<RemotiveJobSearchProvider>());
+        services.AddTransient<IJobSearchProvider>(sp => sp.GetRequiredService<ArbeitnowJobSearchProvider>());
 
         // Cache: Redis
         var redis = config.GetConnectionString("Redis");
@@ -74,6 +85,12 @@ public static class DependencyInjection
         }
 
         return services;
+    }
+
+    private static void ConfigureJobClient(HttpClient client)
+    {
+        client.Timeout = TimeSpan.FromSeconds(10);
+        client.DefaultRequestHeaders.UserAgent.ParseAdd("SmartSupportJobTracker/1.0");
     }
 
     private static void UseInMemoryDatabaseFallback(this DbContextOptionsBuilder options) =>

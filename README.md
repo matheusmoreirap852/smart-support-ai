@@ -180,9 +180,8 @@ O front-end usa MSAL Browser com Authorization Code + PKCE, armazena o estado da
    `Cors__AllowedOrigins__0=https://matheusmoreirap852.github.io`.
    Para desenvolvimento local, permita também `http://localhost:4200`.
 5. Publique a API e o front-end. A seção **Tickets** permite entrar, criar tickets e consultar os
-   50 mais recentes. A seção **Vagas** permite cadastrar oportunidades manualmente, acompanhar a
-   etapa da candidatura, anotar a versão do currículo e marcar a vaga como aberta ou fechada. As
-   vagas são isoladas por usuário autenticado. `tickets.access` autoriza leitura e escrita de tickets;
+   50 mais recentes. A área **Minhas vagas** (`#/vagas`) é descrita
+   em [Acompanhamento de vagas](#acompanhamento-de-vagas-minhas-vagas). `tickets.access` autoriza leitura e escrita de tickets;
    `jobs.access` autoriza leitura e escrita de vagas. A API aceita o claim `scp` do Entra e preserva
    os escopos `tickets:read`/`tickets:write` do modo de desenvolvimento.
 
@@ -249,6 +248,35 @@ dotnet test
 ```
 
 ---
+
+## Acompanhamento de vagas (Minhas vagas)
+
+Área pessoal em `#/vagas` no front-end e em `/api/v1/jobs` na API para organizar a busca de emprego.
+Os dados são separados por usuário (claim `oid`/`sub` do token do Entra ID) e exigem o escopo
+`jobs.access` (`tickets.access` também é aceito para tokens emitidos antes desse escopo).
+
+| Tela | O que faz |
+|------|-----------|
+| Painel | Totais por status, taxa de resposta, próximos passos, candidaturas paradas há mais de 10 dias e dicas do que melhorar |
+| Buscar vagas | Busca na Adzuna (Brasil), Remotive e Arbeitnow; "Salvar" ou "Me candidatei" registra a vaga. Vagas de LinkedIn, Gupy etc. entram por "Adicionar vaga por link" |
+| Candidaturas | Quadro por status (Salva, Candidatado, Em processo, Entrevista, Aguardando retorno, Oferta, Não aprovado, Desisti) |
+| Detalhe | Currículo enviado, data, próximo passo, anotações, histórico e o botão **Analisar currículo** |
+| Currículos | Versões do currículo (texto para a análise e link opcional para o PDF) |
+
+**Análise do currículo:** com `AI__Provider=AzureOpenAI` o LLM compara currículo e vaga e devolve aderência,
+pontos fortes, palavras-chave que faltam e sugestões. Sem IA configurada (ou se ela falhar) a API usa uma análise
+por palavras-chave.
+
+**Fontes de vagas:** Remotive e Arbeitnow não precisam de chave (respostas ficam 30 min em cache, conforme os
+termos da Remotive). A Adzuna precisa de `app_id`/`app_key` gratuitos em https://developer.adzuna.com/; no
+Container App, configure os secrets `JobSearch__AdzunaAppId` e `JobSearch__AdzunaAppKey`.
+
+**Banco:** as tabelas ficam no schema `app` (`resumes`, `job_opportunities`, `job_applications`,
+`job_application_events`). No Supabase, o schema `public` é exposto pela Data API; por isso a migration
+`JobTracker` também move `tickets` de `public` para `app` e substitui a tabela `public.job_opportunities` da
+migration `AddJobOpportunities`: as vagas que existirem nela são copiadas para o novo modelo (etapa vira status,
+versão do currículo vai para as anotações) antes de a tabela antiga ser removida. A API aplica as migrations ao
+subir (`MigrateAsync`).
 
 ## Próximos passos
 

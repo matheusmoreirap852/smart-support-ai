@@ -17,6 +17,10 @@ var allowedOrigins = builder.Configuration.GetSection("Cors:AllowedOrigins").Get
 builder.Services.AddCors(options => options.AddPolicy("Frontend", policy =>
     policy.WithOrigins(allowedOrigins).AllowAnyHeader().AllowAnyMethod()));
 
+// Enums como texto no JSON (ex.: "AwaitingResponse"), mais legível para o front-end e o Swagger.
+builder.Services.ConfigureHttpJsonOptions(o =>
+    o.SerializerOptions.Converters.Add(new System.Text.Json.Serialization.JsonStringEnumConverter()));
+
 builder.Services
     .AddApplication()
     .AddInfrastructure(builder.Configuration)
@@ -68,8 +72,8 @@ app.UseSwaggerUI(o =>
 app.MapGet("/", () => Results.Redirect("/swagger")).ExcludeFromDescription();
 
 app.MapTicketEndpoints();
-app.MapJobOpportunityEndpoints();
 app.MapAssistantEndpoints();
+app.MapJobEndpoints();
 app.MapDevTokenEndpoint();
 app.MapGraphQL("/graphql");
 app.MapSupportHealthChecks();

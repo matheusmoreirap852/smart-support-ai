@@ -15,6 +15,12 @@ public static class Policies
     public const string JobsRead = "jobs:read";
     public const string JobsWrite = "jobs:write";
     public const string JobsAccess = "jobs.access";
+
+    /// <summary>
+    /// Política das rotas de vagas: exige usuário identificado (oid/sub) e o escopo jobs.access
+    /// (ou jobs:read/jobs:write). tickets.access também é aceito para tokens emitidos antes do escopo de vagas.
+    /// </summary>
+    public const string Jobs = "jobs";
 }
 
 /// <summary>
@@ -73,10 +79,10 @@ public static class AuthSetup
                 HasScope(ctx.User, Policies.TicketsRead) || HasScope(ctx.User, Policies.TicketsAccess)))
             .AddPolicy(Policies.TicketsWrite, p => p.RequireAssertion(ctx =>
                 HasScope(ctx.User, Policies.TicketsWrite) || HasScope(ctx.User, Policies.TicketsAccess)))
-            .AddPolicy(Policies.JobsRead, p => p.RequireAssertion(ctx =>
-                HasScope(ctx.User, Policies.JobsRead) || HasScope(ctx.User, Policies.JobsAccess)))
-            .AddPolicy(Policies.JobsWrite, p => p.RequireAssertion(ctx =>
-                HasScope(ctx.User, Policies.JobsWrite) || HasScope(ctx.User, Policies.JobsAccess)));
+            .AddPolicy(Policies.Jobs, p => p.RequireAssertion(ctx =>
+                CurrentUser.OwnerId(ctx.User) is not null
+                && (HasScope(ctx.User, Policies.JobsAccess) || HasScope(ctx.User, Policies.JobsRead)
+                    || HasScope(ctx.User, Policies.JobsWrite) || HasScope(ctx.User, Policies.TicketsAccess))));
 
         return services;
     }
@@ -132,4 +138,14 @@ public static class AuthSetup
             config["Auth:DevSigningKey"] ?? config["Auth:DemoTokenKey"] ?? "dev-only-signing-key-change-me-0123456789"));
 
     public sealed record DevTokenRequest(string? Subject, string[]? Scopes);
+}
+
+/// <summary>Identifica o dono dos dados de vagas: "oid" (id do usuário no Entra ID) ou, na falta dele, "sub".</summary>
+public static class CurrentUser
+{
+    public static string? OwnerId(ClaimsPrincipal user)
+    {
+        var id = user.FindFirst("oid")?.Value ?? user.FindFirst("sub")?.Value;
+        return string.IsNullOrWhiteSpace(id) ? null : id;
+    }
 }

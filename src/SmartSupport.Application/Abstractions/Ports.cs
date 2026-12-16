@@ -1,5 +1,4 @@
 using SmartSupport.Domain.Tickets;
-using SmartSupport.Domain.Jobs;
 
 namespace SmartSupport.Application.Abstractions;
 
@@ -14,21 +13,6 @@ public interface ITicketRepository
     Task AddAsync(Ticket ticket, CancellationToken ct);
     Task<Ticket?> GetByIdAsync(Guid id, CancellationToken ct);
     Task<IReadOnlyList<Ticket>> ListAsync(TicketStatus? status, int page, int pageSize, CancellationToken ct);
-    Task SaveChangesAsync(CancellationToken ct);
-}
-
-/// <summary>Persiste oportunidades acompanhadas pelo usuário autenticado.</summary>
-public interface IJobOpportunityRepository
-{
-    Task AddAsync(JobOpportunity opportunity, CancellationToken ct);
-    Task<JobOpportunity?> GetByIdAsync(Guid id, string ownerId, CancellationToken ct);
-    Task<IReadOnlyList<JobOpportunity>> ListAsync(
-        string ownerId,
-        VacancyStatus? vacancyStatus,
-        ApplicationStage? stage,
-        int page,
-        int pageSize,
-        CancellationToken ct);
     Task SaveChangesAsync(CancellationToken ct);
 }
 
