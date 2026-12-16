@@ -62,7 +62,9 @@ public sealed class JobTrackerService(
         if (string.IsNullOrWhiteSpace(query.Keywords))
             return Error.Validation("Informe o que você procura (ex.: desenvolvedor .NET).");
 
-        var providers = searchProviders.ToList();
+        var providers = searchProviders
+            .Where(p => query.Sources is not { Count: > 0 } || query.Sources.Contains(p.Source))
+            .ToList();
         var tasks = providers.Select(async p =>
         {
             if (!p.IsConfigured) return (p.Source, Configured: false, Items: (IReadOnlyList<JobSearchResult>)[], Error: (string?)null);
@@ -78,13 +80,21 @@ public sealed class JobTrackerService(
         });
         var outcomes = await Task.WhenAll(tasks);
 
+        // Classifica (modalidade, senioridade, contrato), aplica os filtros e remove repetidas entre fontes.
+        var filtered = outcomes
+            .Select(o => (o.Source, o.Configured, o.Error,
+                Items: o.Items.Select(JobClassifier.Enrich).Where(j => Matches(j, query, clock.GetUtcNow())).ToList()))
+            .ToList();
+
+        var seen = new HashSet<string>();
         var results = new List<JobSearchResultDto>();
-        foreach (var group in outcomes.Where(o => o.Items.Count > 0))
+        foreach (var group in filtered.Where(o => o.Items.Count > 0))
         {
             var ids = group.Items.Select(i => i.ExternalId).ToList();
             var saved = await repository.SavedExternalIdsAsync(ownerId, group.Source, ids, ct);
             foreach (var item in group.Items)
             {
+                if (!seen.Add(DedupeKey(item))) continue;
                 Guid? savedId = null;
                 if (saved.Contains(item.ExternalId))
                     savedId = (await repository.FindJobAsync(ownerId, item.Source, item.ExternalId, ct))?.Id;
@@ -92,12 +102,36 @@ public sealed class JobTrackerService(
             }
         }
 
-        var ordered = results
-            .OrderByDescending(r => r.Job.PublishedAt ?? DateTimeOffset.MinValue)
-            .ToList();
-        var sources = outcomes.Select(o => new JobSourceStatus(o.Source, o.Configured, o.Items.Count, o.Error)).ToList();
-        return new JobSearchResponse(ordered, sources);
+        IEnumerable<JobSearchResultDto> ordered = query.Sort switch
+        {
+            JobSearchSort.Salary => results.OrderByDescending(r => r.Job.SalaryMin ?? -1).ThenByDescending(r => r.Job.PublishedAt),
+            JobSearchSort.Relevance => results,
+            _ => results.OrderByDescending(r => r.Job.PublishedAt ?? DateTimeOffset.MinValue)
+        };
+        var sources = filtered.Select(o => new JobSourceStatus(o.Source, o.Configured, o.Items.Count, o.Error)).ToList();
+        return new JobSearchResponse(ordered.ToList(), sources);
     }
+
+    /// <summary>Fontes disponíveis e se cada uma está configurada (para a tela mostrar o que falta).</summary>
+    public IReadOnlyList<JobSourceInfo> Sources() =>
+        searchProviders.Select(p => new JobSourceInfo(p.Source, p.IsConfigured)).ToList();
+
+    /// <summary>
+    /// Filtros sobre o resultado unificado. Modalidade, senioridade e contrato exigem a informação na vaga;
+    /// salário e data só excluem quando a vaga informa o valor (vaga sem salário continua aparecendo).
+    /// </summary>
+    public static bool Matches(JobSearchResult job, JobSearchQuery query, DateTimeOffset now)
+    {
+        if (query.EffectiveWorkplace is { } workplace && job.Workplace != workplace) return false;
+        if (query.Seniority is { } seniority && job.Seniority != seniority) return false;
+        if (query.Contract is { } contract && job.Contract != contract) return false;
+        if (query.MinSalary is { } min && job.SalaryMin is { } salary && salary < min) return false;
+        if (query.PostedWithinDays is { } days && job.PublishedAt is { } published && published < now.AddDays(-days)) return false;
+        return true;
+    }
+
+    private static string DedupeKey(JobSearchResult job) =>
+        $"{JobClassifier.Normalize(job.Title).Trim()}|{JobClassifier.Normalize(job.Company).Trim()}";
 
     // ----------------------------------------------------------------- candidaturas
 

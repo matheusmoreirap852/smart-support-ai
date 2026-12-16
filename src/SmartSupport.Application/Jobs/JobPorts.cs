@@ -39,7 +39,35 @@ public interface IResumeAnalyzer
     Task<ResumeAnalysis> AnalyzeAsync(string resume, string jobTitle, string jobDescription, CancellationToken ct);
 }
 
-public sealed record JobSearchQuery(string Keywords, string? Location, bool RemoteOnly, int Page = 1);
+public enum JobSearchSort
+{
+    Recent,
+    Salary,
+    Relevance
+}
+
+/// <summary>
+/// Busca de vagas. Os filtros são enviados às fontes que os suportam e aplicados de novo sobre o resultado
+/// unificado, já que cada fonte entende só uma parte deles.
+/// </summary>
+public sealed record JobSearchQuery(
+    string Keywords,
+    string? Location,
+    bool RemoteOnly,
+    int Page = 1,
+    Workplace? Workplace = null,
+    Seniority? Seniority = null,
+    ContractType? Contract = null,
+    decimal? MinSalary = null,
+    int? PostedWithinDays = null,
+    IReadOnlyCollection<JobSource>? Sources = null,
+    JobSearchSort Sort = JobSearchSort.Recent,
+    string? ClientIp = null,
+    string? UserAgent = null)
+{
+    /// <summary>Modalidade efetiva: "só remotas" equivale a Workplace = Remote.</summary>
+    public Workplace? EffectiveWorkplace => RemoteOnly ? Domain.Jobs.Workplace.Remote : Workplace;
+}
 
 public sealed record JobSearchResult(
     JobSource Source,
@@ -51,7 +79,12 @@ public sealed record JobSearchResult(
     string? Salary,
     string Url,
     string Description,
-    DateTimeOffset? PublishedAt);
+    DateTimeOffset? PublishedAt,
+    Workplace Workplace = Workplace.Unknown,
+    Seniority? Seniority = null,
+    ContractType? Contract = null,
+    decimal? SalaryMin = null,
+    IReadOnlyList<string>? Tags = null);
 
 public sealed record ResumeAnalysis(
     int MatchScore,

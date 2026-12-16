@@ -32,7 +32,7 @@ public static class DependencyInjection
         services.AddScoped<ITicketRepository, EfTicketRepository>();
         services.AddScoped<IJobTrackerRepository, EfJobTrackerRepository>();
 
-        // Busca de vagas em fontes gratuitas (Adzuna precisa de chave; Remotive e Arbeitnow não)
+        // Busca de vagas. Sem chave: Remotive, Arbeitnow e repositórios do GitHub. Com chave gratuita: Adzuna, Jooble, Careerjet e JSearch.
         services.Configure<JobSearchOptions>(config.GetSection(JobSearchOptions.Section));
         services.AddHttpClient<AdzunaJobSearchProvider>(ConfigureJobClient);
         services.AddHttpClient<RemotiveJobSearchProvider>(ConfigureJobClient);
@@ -40,6 +40,14 @@ public static class DependencyInjection
         services.AddTransient<IJobSearchProvider>(sp => sp.GetRequiredService<AdzunaJobSearchProvider>());
         services.AddTransient<IJobSearchProvider>(sp => sp.GetRequiredService<RemotiveJobSearchProvider>());
         services.AddTransient<IJobSearchProvider>(sp => sp.GetRequiredService<ArbeitnowJobSearchProvider>());
+        services.AddHttpClient<GitHubJobSearchProvider>(ConfigureJobClient);
+        services.AddHttpClient<JoobleJobSearchProvider>(ConfigureJobClient);
+        services.AddHttpClient<CareerjetJobSearchProvider>(ConfigureJobClient);
+        services.AddHttpClient<JSearchJobSearchProvider>(ConfigureJobClient);
+        services.AddTransient<IJobSearchProvider>(sp => sp.GetRequiredService<GitHubJobSearchProvider>());
+        services.AddTransient<IJobSearchProvider>(sp => sp.GetRequiredService<JoobleJobSearchProvider>());
+        services.AddTransient<IJobSearchProvider>(sp => sp.GetRequiredService<CareerjetJobSearchProvider>());
+        services.AddTransient<IJobSearchProvider>(sp => sp.GetRequiredService<JSearchJobSearchProvider>());
 
         // Cache: Redis
         var redis = config.GetConnectionString("Redis");

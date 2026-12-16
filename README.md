@@ -258,7 +258,7 @@ Os dados são separados por usuário (claim `oid`/`sub` do token do Entra ID) e 
 | Tela | O que faz |
 |------|-----------|
 | Painel | Totais por status, taxa de resposta, próximos passos, candidaturas paradas há mais de 10 dias e dicas do que melhorar |
-| Buscar vagas | Busca na Adzuna (Brasil), Remotive e Arbeitnow; "Salvar" ou "Me candidatei" registra a vaga. Vagas de LinkedIn, Gupy etc. entram por "Adicionar vaga por link" |
+| Buscar vagas | Busca em várias fontes com filtros de modalidade (remoto/híbrido/presencial), senioridade, contrato (CLT/PJ/estágio), salário mínimo, data e ordenação; "Salvar" ou "Me candidatei" registra a vaga. Vagas de LinkedIn, Gupy etc. entram por "Adicionar vaga por link" |
 | Candidaturas | Quadro por status (Salva, Candidatado, Em processo, Entrevista, Aguardando retorno, Oferta, Não aprovado, Desisti) |
 | Detalhe | Currículo enviado, data, próximo passo, anotações, histórico e o botão **Analisar currículo** |
 | Currículos | Versões do currículo (texto para a análise e link opcional para o PDF) |
@@ -267,9 +267,21 @@ Os dados são separados por usuário (claim `oid`/`sub` do token do Entra ID) e 
 pontos fortes, palavras-chave que faltam e sugestões. Sem IA configurada (ou se ela falhar) a API usa uma análise
 por palavras-chave.
 
-**Fontes de vagas:** Remotive e Arbeitnow não precisam de chave (respostas ficam 30 min em cache, conforme os
-termos da Remotive). A Adzuna precisa de `app_id`/`app_key` gratuitos em https://developer.adzuna.com/; no
-Container App, configure os secrets `JobSearch__AdzunaAppId` e `JobSearch__AdzunaAppKey`.
+**Fontes de vagas:** `GET /api/v1/jobs/sources` mostra quais estão ativas. As fontes com chave ficam
+desligadas até a chave ser configurada (no Container App, como secret referenciado pela variável indicada).
+
+| Fonte | Vagas | Chave | Variável |
+|-------|-------|-------|----------|
+| Vagas da comunidade no GitHub | Brasil (backend-br, frontendbr, soujava, react-brasil...) | não (opcional `JobSearch__GitHubToken` para mais limite) | `JobSearch__GitHubRepositories__N` |
+| Remotive | remotas internacionais | não | |
+| Arbeitnow | Europa / remotas | não | |
+| Adzuna | Brasil | grátis em https://developer.adzuna.com/ | `JobSearch__AdzunaAppId`, `JobSearch__AdzunaAppKey` |
+| Jooble | Brasil (agrega vários sites) | grátis em https://br.jooble.org/api/about | `JobSearch__JoobleApiKey` |
+| Careerjet | Brasil (agrega vários sites) | grátis em https://www.careerjet.com.br/partners/api | `JobSearch__CareerjetApiKey` |
+| JSearch (RapidAPI) | Google for Jobs: LinkedIn, Indeed, Glassdoor... | plano grátis em https://rapidapi.com/letscrawl/api/jsearch | `JobSearch__JSearchApiKey` |
+
+O LinkedIn não tem API pública de vagas; as vagas dele chegam pelo JSearch. Remotive e Arbeitnow ficam 30 min em
+cache, GitHub 10 min e JSearch 1 h.
 
 **Banco:** as tabelas ficam no schema `app` (`resumes`, `job_opportunities`, `job_applications`,
 `job_application_events`). No Supabase, o schema `public` é exposto pela Data API; por isso a migration

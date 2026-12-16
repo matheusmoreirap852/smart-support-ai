@@ -51,6 +51,8 @@ public sealed record JobSearchResponse(IReadOnlyList<JobSearchResultDto> Results
 
 public sealed record JobSourceStatus(JobSource Source, bool Configured, int Count, string? Error);
 
+public sealed record JobSourceInfo(JobSource Source, bool Configured);
+
 public sealed record DashboardDto(
     int Total,
     IReadOnlyDictionary<ApplicationStatus, int> ByStatus,

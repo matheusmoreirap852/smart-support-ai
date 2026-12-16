@@ -20,7 +20,38 @@ public enum JobSource
     Manual,
     Adzuna,
     Remotive,
-    Arbeitnow
+    Arbeitnow,
+    GitHub,
+    Jooble,
+    Careerjet,
+    JSearch
+}
+
+/// <summary>Modalidade de trabalho inferida da vaga.</summary>
+public enum Workplace
+{
+    Unknown,
+    Remote,
+    Hybrid,
+    Onsite
+}
+
+public enum Seniority
+{
+    Intern,
+    Junior,
+    Mid,
+    Senior,
+    Lead
+}
+
+/// <summary>Tipo de contratação (CLT, PJ, estágio, temporário/freela).</summary>
+public enum ContractType
+{
+    Clt,
+    Pj,
+    Internship,
+    Temporary
 }
 
 public enum ApplicationEventType

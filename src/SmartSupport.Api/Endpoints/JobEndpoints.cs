@@ -41,10 +41,23 @@ public static class JobEndpoints
             .WithSummary("Exclui um currículo que não esteja ligado a candidaturas.");
 
         // busca
-        group.MapGet("/search", async (string q, string? location, bool? remote, int? page, ClaimsPrincipal user,
+        group.MapGet("/search", async ([AsParameters] SearchParameters p, HttpContext http, ClaimsPrincipal user,
                     JobTrackerService svc, CancellationToken ct) =>
-                (await svc.SearchAsync(Owner(user), new JobSearchQuery(q, location, remote ?? false, page ?? 1), ct)).ToHttp())
-            .WithSummary("Busca vagas na Adzuna (Brasil, com chave), Remotive e Arbeitnow e marca as que você já salvou.");
+            {
+                var sources = (p.Sources ?? string.Empty)
+                    .Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
+                    .Select(x => Enum.TryParse<JobSource>(x, true, out var source) ? source : (JobSource?)null)
+                    .OfType<JobSource>()
+                    .ToList();
+                var query = new JobSearchQuery(p.Q ?? string.Empty, p.Location, p.Remote ?? false, p.Page ?? 1,
+                    p.Workplace, p.Seniority, p.Contract, p.MinSalary, p.Days, sources, p.Sort ?? JobSearchSort.Recent,
+                    ClientIp(http), http.Request.Headers.UserAgent.ToString());
+                return (await svc.SearchAsync(Owner(user), query, ct)).ToHttp();
+            })
+            .WithSummary("Busca vagas em todas as fontes configuradas, com filtros de modalidade, senioridade, contrato, salário, data e fonte.");
+
+        group.MapGet("/sources", (JobTrackerService svc) => Results.Ok(svc.Sources()))
+            .WithSummary("Fontes de vagas e se cada uma está configurada.");
 
         // candidaturas
         group.MapGet("/applications", async (ApplicationStatus? status, ClaimsPrincipal user, JobTrackerService svc, CancellationToken ct) =>
@@ -91,6 +104,16 @@ public static class JobEndpoints
             .WithSummary("Totais por status, taxa de resposta, candidaturas paradas, próximos passos e dicas.");
     }
 
-    // A política JobsAccess já garante que o usuário tem oid/sub.
+    /// <summary>Filtros da busca. sources: lista separada por vírgula (ex.: GitHub,Jooble).</summary>
+    public sealed record SearchParameters(
+        string? Q, string? Location, bool? Remote, int? Page, Workplace? Workplace, Seniority? Seniority,
+        ContractType? Contract, decimal? MinSalary, int? Days, string? Sources, JobSearchSort? Sort);
+
+    // O Container App fica atrás de um proxy: o IP do usuário vem no X-Forwarded-For (o Careerjet exige).
+    private static string? ClientIp(HttpContext http) =>
+        http.Request.Headers["X-Forwarded-For"].ToString().Split(',', StringSplitOptions.TrimEntries).FirstOrDefault(x => x.Length > 0)
+        ?? http.Connection.RemoteIpAddress?.ToString();
+
+    // A política Jobs já garante que o usuário tem oid/sub.
     private static string Owner(ClaimsPrincipal user) => CurrentUser.OwnerId(user)!;
 }
