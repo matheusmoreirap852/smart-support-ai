@@ -68,6 +68,7 @@ app.UseSwaggerUI(o =>
 app.MapGet("/", () => Results.Redirect("/swagger")).ExcludeFromDescription();
 
 app.MapTicketEndpoints();
+app.MapJobOpportunityEndpoints();
 app.MapAssistantEndpoints();
 app.MapDevTokenEndpoint();
 app.MapGraphQL("/graphql");

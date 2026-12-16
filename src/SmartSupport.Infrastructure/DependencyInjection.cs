@@ -28,6 +28,7 @@ public static class DependencyInjection
                 o.UseNpgsql(postgres, npg => npg.EnableRetryOnFailure(3));
         });
         services.AddScoped<ITicketRepository, EfTicketRepository>();
+        services.AddScoped<IJobOpportunityRepository, EfJobOpportunityRepository>();
 
         // Cache: Redis
         var redis = config.GetConnectionString("Redis");

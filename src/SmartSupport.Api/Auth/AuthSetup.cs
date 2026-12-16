@@ -12,6 +12,9 @@ public static class Policies
     public const string TicketsRead = "tickets:read";
     public const string TicketsWrite = "tickets:write";
     public const string TicketsAccess = "tickets.access";
+    public const string JobsRead = "jobs:read";
+    public const string JobsWrite = "jobs:write";
+    public const string JobsAccess = "jobs.access";
 }
 
 /// <summary>
@@ -69,7 +72,11 @@ public static class AuthSetup
             .AddPolicy(Policies.TicketsRead, p => p.RequireAssertion(ctx =>
                 HasScope(ctx.User, Policies.TicketsRead) || HasScope(ctx.User, Policies.TicketsAccess)))
             .AddPolicy(Policies.TicketsWrite, p => p.RequireAssertion(ctx =>
-                HasScope(ctx.User, Policies.TicketsWrite) || HasScope(ctx.User, Policies.TicketsAccess)));
+                HasScope(ctx.User, Policies.TicketsWrite) || HasScope(ctx.User, Policies.TicketsAccess)))
+            .AddPolicy(Policies.JobsRead, p => p.RequireAssertion(ctx =>
+                HasScope(ctx.User, Policies.JobsRead) || HasScope(ctx.User, Policies.JobsAccess)))
+            .AddPolicy(Policies.JobsWrite, p => p.RequireAssertion(ctx =>
+                HasScope(ctx.User, Policies.JobsWrite) || HasScope(ctx.User, Policies.JobsAccess)));
 
         return services;
     }
