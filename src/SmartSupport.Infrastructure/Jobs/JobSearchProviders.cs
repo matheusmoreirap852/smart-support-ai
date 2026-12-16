@@ -24,6 +24,30 @@ public sealed class JobSearchOptions
     public bool RemotiveEnabled { get; set; } = true;
     public bool ArbeitnowEnabled { get; set; } = true;
     public int ResultsPerSource { get; set; } = 20;
+
+    /// <summary>Repositórios da comunidade com vagas como issues (sem chave). Vazio desliga a fonte.</summary>
+    public string[] GitHubRepositories { get; set; } =
+    [
+        "backend-br/vagas", "frontendbr/vagas", "react-brasil/vagas", "soujava/vagas-java",
+        "qa-brasil/vagas", "androiddevbr/vagas", "CocoaHeadsBrasil/vagas", "datascience-br/vagas"
+    ];
+
+    /// <summary>Opcional: token do GitHub (sem permissões) para subir o limite de 10 para 30 buscas por minuto.</summary>
+    public string? GitHubToken { get; set; }
+
+    /// <summary>Chave gratuita em https://br.jooble.org/api/about (a chave vale para o domínio em que foi criada).</summary>
+    public string? JoobleApiKey { get; set; }
+    public string JoobleHost { get; set; } = "br.jooble.org";
+    public string JoobleDefaultLocation { get; set; } = "Brasil";
+
+    /// <summary>Chave gratuita em https://www.careerjet.com.br/partners/api.</summary>
+    public string? CareerjetApiKey { get; set; }
+    public string CareerjetLocale { get; set; } = "pt_BR";
+
+    /// <summary>Chave da RapidAPI com o plano gratuito do JSearch (agrega Google Jobs: LinkedIn, Gupy, Indeed...).</summary>
+    public string? JSearchApiKey { get; set; }
+    public string JSearchHost { get; set; } = "jsearch.p.rapidapi.com";
+    public string JSearchCountry { get; set; } = "br";
 }
 
 internal static partial class JobText
@@ -74,7 +98,10 @@ public sealed class AdzunaJobSearchProvider(HttpClient http, IOptions<JobSearchO
         var url = $"https://api.adzuna.com/v1/api/jobs/{Uri.EscapeDataString(_options.AdzunaCountry)}/search/{Math.Max(1, query.Page)}" +
                   $"?app_id={Uri.EscapeDataString(_options.AdzunaAppId!)}&app_key={Uri.EscapeDataString(_options.AdzunaAppKey!)}" +
                   $"&results_per_page={_options.ResultsPerSource}&what={Uri.EscapeDataString(keywords)}&sort_by=date" +
-                  (string.IsNullOrWhiteSpace(query.Location) ? string.Empty : $"&where={Uri.EscapeDataString(query.Location)}");
+                  (string.IsNullOrWhiteSpace(query.Location) ? string.Empty : $"&where={Uri.EscapeDataString(query.Location)}") +
+                  (query.PostedWithinDays is { } days ? $"&max_days_old={days}" : string.Empty) +
+                  (query.MinSalary is { } min ? $"&salary_min={(int)min}" : string.Empty) +
+                  (query.Contract == ContractType.Clt ? "&permanent=1" : query.Contract is ContractType.Pj or ContractType.Temporary ? "&contract=1" : string.Empty);
 
         var response = await http.GetFromJsonAsync<AdzunaResponse>(url, ct);
         return (response?.Results ?? []).Select(r => new JobSearchResult(
@@ -87,7 +114,8 @@ public sealed class AdzunaJobSearchProvider(HttpClient http, IOptions<JobSearchO
             Salary(r.SalaryMin, r.SalaryMax),
             r.RedirectUrl,
             JobText.ToPlainText(r.Description),
-            r.Created)).ToList();
+            r.Created,
+            SalaryMin: r.SalaryMin)).ToList();
     }
 
     private static string? Salary(decimal? min, decimal? max)
@@ -144,7 +172,8 @@ public sealed class RemotiveJobSearchProvider(HttpClient http, ICacheStore cache
                 string.IsNullOrWhiteSpace(j.Salary) ? null : j.Salary,
                 j.Url,
                 JobText.ToPlainText(j.Description),
-                j.PublicationDate)).ToList();
+                j.PublicationDate,
+                Workplace.Remote)).ToList();
             await cache.SetAsync(cacheKey, cached, TimeSpan.FromMinutes(30), ct);
         }
 
@@ -197,13 +226,15 @@ public sealed class ArbeitnowJobSearchProvider(HttpClient http, ICacheStore cach
                 null,
                 j.Url,
                 JobText.ToPlainText(j.Description),
-                j.CreatedAt is { } ts ? DateTimeOffset.FromUnixTimeSeconds(ts) : null)).ToList();
+                j.CreatedAt is { } ts ? DateTimeOffset.FromUnixTimeSeconds(ts) : null,
+                j.Remote ? Workplace.Remote : Workplace.Unknown,
+                Tags: j.Tags)).ToList();
             await cache.SetAsync(CacheKey, all, TimeSpan.FromMinutes(30), ct);
         }
 
         return all
             .Where(j => JobText.Matches($"{j.Title} {j.Description}", query.Keywords))
-            .Where(j => !query.RemoteOnly || j.IsRemote)
+            .Where(j => query.EffectiveWorkplace != Workplace.Remote || j.IsRemote)
             .Where(j => string.IsNullOrWhiteSpace(query.Location) || j.IsRemote
                         || (j.Location ?? string.Empty).Contains(query.Location, StringComparison.OrdinalIgnoreCase))
             .Take(_options.ResultsPerSource)
@@ -213,7 +244,7 @@ public sealed class ArbeitnowJobSearchProvider(HttpClient http, ICacheStore cach
     private sealed record ArbeitnowResponse(List<ArbeitnowJob>? Data);
 
     private sealed record ArbeitnowJob(
-        string Slug, string Title, string Description, bool Remote, string Url, string? Location,
+        string Slug, string Title, string Description, bool Remote, string Url, string? Location, List<string>? Tags,
         [property: JsonPropertyName("company_name")] string CompanyName,
         [property: JsonPropertyName("created_at")] long? CreatedAt);
 }

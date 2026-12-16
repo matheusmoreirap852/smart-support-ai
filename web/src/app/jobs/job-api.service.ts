@@ -14,7 +14,69 @@ export type ApplicationStatus =
   | 'Rejected'
   | 'Withdrawn';
 
-export type JobSource = 'Manual' | 'Adzuna' | 'Remotive' | 'Arbeitnow';
+export type JobSource =
+  | 'Manual'
+  | 'Adzuna'
+  | 'Remotive'
+  | 'Arbeitnow'
+  | 'GitHub'
+  | 'Jooble'
+  | 'Careerjet'
+  | 'JSearch';
+
+export type Workplace = 'Unknown' | 'Remote' | 'Hybrid' | 'Onsite';
+export type Seniority = 'Intern' | 'Junior' | 'Mid' | 'Senior' | 'Lead';
+export type ContractType = 'Clt' | 'Pj' | 'Internship' | 'Temporary';
+export type SearchSort = 'Recent' | 'Salary' | 'Relevance';
+
+export const WORKPLACES: { value: Workplace; label: string }[] = [
+  { value: 'Remote', label: 'Remoto' },
+  { value: 'Hybrid', label: 'Híbrido' },
+  { value: 'Onsite', label: 'Presencial' },
+];
+
+export const SENIORITIES: { value: Seniority; label: string }[] = [
+  { value: 'Intern', label: 'Estágio' },
+  { value: 'Junior', label: 'Júnior' },
+  { value: 'Mid', label: 'Pleno' },
+  { value: 'Senior', label: 'Sênior' },
+  { value: 'Lead', label: 'Liderança/Especialista' },
+];
+
+export const CONTRACTS: { value: ContractType; label: string }[] = [
+  { value: 'Clt', label: 'CLT' },
+  { value: 'Pj', label: 'PJ' },
+  { value: 'Internship', label: 'Estágio' },
+  { value: 'Temporary', label: 'Temporário/Freela' },
+];
+
+/** Descrição das fontes para a tela: o que cada uma traz e onde criar a chave, quando precisa. */
+export const SOURCE_INFO: Record<JobSource, { label: string; about: string; signup?: string }> = {
+  Manual: { label: 'Manual', about: 'Cadastrada por você' },
+  GitHub: { label: 'GitHub (comunidade)', about: 'backend-br, frontendbr, react-brasil, soujava e outros' },
+  Adzuna: { label: 'Adzuna', about: 'Agregador com vagas do Brasil', signup: 'https://developer.adzuna.com/' },
+  Jooble: { label: 'Jooble', about: 'Agregador com vagas do Brasil', signup: 'https://br.jooble.org/api/about' },
+  Careerjet: { label: 'Careerjet', about: 'Buscador com edição brasileira', signup: 'https://www.careerjet.com.br/partners/api' },
+  JSearch: { label: 'JSearch (Google Jobs)', about: 'LinkedIn, Gupy, Indeed e sites de empresas', signup: 'https://rapidapi.com/letscrape-6bRBa3QguO5/api/jsearch' },
+  Remotive: { label: 'Remotive', about: 'Vagas remotas internacionais' },
+  Arbeitnow: { label: 'Arbeitnow', about: 'Vagas da Europa (muitas em alemão)' },
+};
+
+export function optionLabel<T extends string>(options: { value: T; label: string }[], value: T | null | undefined): string {
+  return options.find((o) => o.value === value)?.label ?? '';
+}
+
+export interface SearchFilters {
+  q: string;
+  location: string;
+  workplace: Workplace | null;
+  seniority: Seniority | null;
+  contract: ContractType | null;
+  minSalary: number | null;
+  days: number | null;
+  sort: SearchSort;
+  sources: JobSource[];
+}
 
 export const STATUSES: { value: ApplicationStatus; label: string }[] = [
   { value: 'Saved', label: 'Salva' },
@@ -85,6 +147,11 @@ export interface SearchResult {
     url: string;
     description: string;
     publishedAt: string | null;
+    workplace: Workplace;
+    seniority: Seniority | null;
+    contract: ContractType | null;
+    salaryMin: number | null;
+    tags: string[] | null;
   };
   savedJobId: string | null;
 }
@@ -184,10 +251,20 @@ export class JobApiService {
     return this.get<Dashboard>('/dashboard');
   }
 
-  search(q: string, location: string, remote: boolean): Promise<SearchResponse> {
-    let params = new HttpParams().set('q', q).set('remote', remote);
-    if (location.trim()) params = params.set('location', location.trim());
+  search(f: SearchFilters): Promise<SearchResponse> {
+    let params = new HttpParams().set('q', f.q.trim()).set('sort', f.sort);
+    if (f.location.trim()) params = params.set('location', f.location.trim());
+    if (f.workplace) params = params.set('workplace', f.workplace);
+    if (f.seniority) params = params.set('seniority', f.seniority);
+    if (f.contract) params = params.set('contract', f.contract);
+    if (f.minSalary) params = params.set('minSalary', f.minSalary);
+    if (f.days) params = params.set('days', f.days);
+    if (f.sources.length) params = params.set('sources', f.sources.join(','));
     return this.get<SearchResponse>('/search', params);
+  }
+
+  sources(): Promise<{ source: JobSource; configured: boolean }[]> {
+    return this.get<{ source: JobSource; configured: boolean }[]>('/sources');
   }
 
   listApplications(): Promise<ApplicationSummary[]> {
