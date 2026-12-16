@@ -18,6 +18,7 @@ public static class DependencyInjection
         services.AddScoped<AskAssistantHandler>();
         services.TryAddSingleton(TimeProvider.System);
         services.AddScoped<JobTrackerService>();
+        services.AddScoped<JobAlertService>();
         return services;
     }
 }

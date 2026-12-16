@@ -130,7 +130,7 @@ public sealed class JobTrackerService(
         return true;
     }
 
-    private static string DedupeKey(JobSearchResult job) =>
+    public static string DedupeKey(JobSearchResult job) =>
         $"{JobClassifier.Normalize(job.Title).Trim()}|{JobClassifier.Normalize(job.Company).Trim()}";
 
     // ----------------------------------------------------------------- candidaturas

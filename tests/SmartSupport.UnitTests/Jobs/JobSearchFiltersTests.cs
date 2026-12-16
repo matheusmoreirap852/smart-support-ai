@@ -142,7 +142,7 @@ public class BrazilProvidersTests
             {"totalCount":1,"jobs":[{"id":"-123","title":"Desenvolvedor C#","location":"São Paulo, SP","snippet":"<b>C#</b> e Azure",
               "salary":"R$ 8.000","source":"gupy","type":"Efetivo","link":"https://br.jooble.org/desc/-123","company":"ACME","updated":"2026-12-15T00:00:00"}]}
             """);
-        var provider = new JoobleJobSearchProvider(new HttpClient(handler), Options());
+        var provider = new JoobleJobSearchProvider(new HttpClient(handler), EmptyCache(), Options());
 
         var results = await provider.SearchAsync(new JobSearchQuery("c#", null, false), CancellationToken.None);
 
@@ -204,7 +204,7 @@ public class BrazilProvidersTests
     public void KeyedSources_AreOffWithoutKeys()
     {
         var empty = Microsoft.Extensions.Options.Options.Create(new JobSearchOptions());
-        new JoobleJobSearchProvider(new HttpClient(), empty).IsConfigured.Should().BeFalse();
+        new JoobleJobSearchProvider(new HttpClient(), EmptyCache(), empty).IsConfigured.Should().BeFalse();
         new CareerjetJobSearchProvider(new HttpClient(), empty).IsConfigured.Should().BeFalse();
         new JSearchJobSearchProvider(new HttpClient(), EmptyCache(), empty).IsConfigured.Should().BeFalse();
         new GitHubJobSearchProvider(new HttpClient(), EmptyCache(), empty).IsConfigured.Should().BeTrue();

@@ -155,7 +155,8 @@ public sealed partial class GitHubJobSearchProvider(HttpClient http, ICacheStore
 }
 
 /// <summary>Jooble: agregador com boa cobertura no Brasil. Chave gratuita, ligada ao domínio (br.jooble.org).</summary>
-public sealed class JoobleJobSearchProvider(HttpClient http, IOptions<JobSearchOptions> options) : IJobSearchProvider
+/// <remarks>O plano gratuito permite 100 chamadas por dia; cada busca fica 2 h em cache.</remarks>
+public sealed class JoobleJobSearchProvider(HttpClient http, ICacheStore cache, IOptions<JobSearchOptions> options) : IJobSearchProvider
 {
     private readonly JobSearchOptions _options = options.Value;
 
@@ -174,12 +175,16 @@ public sealed class JoobleJobSearchProvider(HttpClient http, IOptions<JobSearchO
         };
         if (query.MinSalary is { } min) body["salary"] = ((int)min).ToString(CultureInfo.InvariantCulture);
 
+        var cacheKey = "jobs:jooble:" + string.Join('|', body.OrderBy(p => p.Key).Select(p => $"{p.Key}={p.Value}")).ToLowerInvariant();
+        var cached = await cache.GetAsync<List<JobSearchResult>>(cacheKey, ct);
+        if (cached is not null) return cached;
+
         var url = $"https://{_options.JoobleHost}/api/{Uri.EscapeDataString(_options.JoobleApiKey!)}";
         using var response = await http.PostAsJsonAsync(url, body, ct);
         response.EnsureSuccessStatusCode();
         var payload = await response.Content.ReadFromJsonAsync<JoobleResponse>(ct);
 
-        return (payload?.Jobs ?? []).Select(j => new JobSearchResult(
+        var results = (payload?.Jobs ?? []).Select(j => new JobSearchResult(
             JobSource.Jooble,
             j.Id.ToString(),
             JobText.ToPlainText(j.Title),
@@ -191,6 +196,8 @@ public sealed class JoobleJobSearchProvider(HttpClient http, IOptions<JobSearchO
             JobText.ToPlainText(j.Snippet),
             j.Updated,
             Tags: string.IsNullOrWhiteSpace(j.Type) ? null : [j.Type])).ToList();
+        await cache.SetAsync(cacheKey, results, TimeSpan.FromHours(2), ct);
+        return results;
     }
 
     private sealed record JoobleResponse(List<JoobleJob>? Jobs);

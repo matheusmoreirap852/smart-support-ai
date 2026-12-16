@@ -1,0 +1,27 @@
+name: job-alerts
+
+# Acorda a API todo dia às 8h (horário de Brasília) para as rotinas de vagas rodarem.
+# A Container App pode ficar com zero réplicas; ao subir, a API roda as rotinas pendentes sozinha.
+on:
+  schedule:
+    - cron: "0 11 * * *"
+  workflow_dispatch:
+
+permissions: {}
+
+jobs:
+  wake-api:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      API_URL: ${{ vars.API_BASE_URL || 'https://smartsupport-api-demo.thankfulhill-dd09b824.brazilsouth.azurecontainerapps.io' }}
+    steps:
+      - name: Acordar a API
+        run: |
+          for i in $(seq 1 10); do
+            if curl -fsS --max-time 60 "$API_URL/health/ready"; then echo; break; fi
+            echo "Tentativa $i falhou; aguardando..."; sleep 15
+          done
+      - name: Manter acordada enquanto as rotinas rodam
+        run: |
+          for i in 1 2 3 4; do sleep 45; curl -fsS --max-time 60 "$API_URL/health/live" || true; echo; done

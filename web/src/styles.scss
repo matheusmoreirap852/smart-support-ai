@@ -1545,3 +1545,46 @@ td {
   color: var(--suave);
   font-weight: 500;
 }
+
+/* Novas vagas (rotinas) */
+.vagas-badge {
+  display: inline-block;
+  min-width: 1.3rem;
+  margin-left: 0.35rem;
+  padding: 0 0.4rem;
+  border-radius: 999px;
+  background: #d9480f;
+  color: #fff;
+  font-size: 0.75rem;
+  font-weight: 700;
+  line-height: 1.3rem;
+  text-align: center;
+}
+
+.chip-nova {
+  background: #fff4e6;
+  color: #b3400a;
+  border: 1px solid #ffc078;
+  border-radius: 999px;
+  padding: 0.1rem 0.55rem;
+  font-size: 0.75rem;
+  font-weight: 700;
+}
+
+.vagas-nova {
+  border-left: 4px solid #f76707;
+}
+
+.vagas-rotinas {
+  display: grid;
+  gap: 0.75rem;
+  grid-template-columns: repeat(auto-fill, minmax(18rem, 1fr));
+}
+
+.vagas-rotina-off {
+  opacity: 0.6;
+}
+
+.vagas-rotina-vazia {
+  margin: 1rem 0;
+}

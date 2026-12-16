@@ -30,6 +30,9 @@ builder.Services
     .AddProblemDetails()
     .AddSupportOpenApi();
 
+// Rotinas de vagas: roda as buscas salvas pendentes ao subir e a cada 30 min (horário em JobAlerts:Hour).
+builder.Services.AddHostedService<SmartSupport.Api.Jobs.JobAlertScheduler>();
+
 // Com o broker em memória (demo local), a própria API hospeda o consumidor de triagem.
 // Com Kafka/RabbitMQ, o consumo fica no SmartSupport.Worker, que escala de forma independente.
 if (string.Equals(builder.Configuration["Messaging:Provider"] ?? "InMemory", "InMemory", StringComparison.OrdinalIgnoreCase))
