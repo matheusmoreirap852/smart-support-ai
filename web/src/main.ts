@@ -15,7 +15,12 @@ async function bootstrap(): Promise<void> {
     throw new Error('A URL base da API não foi definida em public/config.json.');
   }
   let msalClient: IPublicClientApplication | null = null;
-  if (runtimeConfig.tenantId?.trim() && runtimeConfig.clientId?.trim() && runtimeConfig.apiScope?.trim()) {
+  if (
+    runtimeConfig.tenantId?.trim() &&
+    runtimeConfig.clientId?.trim() &&
+    runtimeConfig.apiScope?.trim() &&
+    runtimeConfig.jobsApiScope?.trim()
+  ) {
     const { BrowserCacheLocation, PublicClientApplication } = await import('@azure/msal-browser');
     const client = new PublicClientApplication({
       auth: {
@@ -46,16 +51,20 @@ function parseRuntimeConfig(value: unknown): AppRuntimeConfig {
   const tenantId = config['tenantId'];
   const clientId = config['clientId'];
   const apiScope = config['apiScope'];
+  const jobsApiScope = config['jobsApiScope'];
   if (
     typeof apiBaseUrl !== 'string' ||
     typeof tenantId !== 'string' ||
     typeof clientId !== 'string' ||
-    typeof apiScope !== 'string'
+    typeof apiScope !== 'string' ||
+    typeof jobsApiScope !== 'string'
   ) {
-    throw new Error('A configuração precisa definir apiBaseUrl, tenantId, clientId e apiScope como texto.');
+    throw new Error(
+      'A configuração precisa definir apiBaseUrl, tenantId, clientId, apiScope e jobsApiScope como texto.',
+    );
   }
 
-  return { apiBaseUrl, tenantId, clientId, apiScope };
+  return { apiBaseUrl, tenantId, clientId, apiScope, jobsApiScope };
 }
 
 void bootstrap().catch((error: unknown) => {

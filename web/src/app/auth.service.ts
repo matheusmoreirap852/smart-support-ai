@@ -39,7 +39,7 @@ export class AuthService {
     try {
       const result = await this.client.acquireTokenSilent({
         account,
-        scopes: [this.config.apiScope],
+        scopes: [this.config.apiScope, this.config.jobsApiScope],
       });
       return result.accessToken;
     } catch (error) {
@@ -55,7 +55,7 @@ export class AuthService {
 
   private get request(): RedirectRequest {
     return {
-      scopes: ['openid', 'profile', this.config.apiScope],
+      scopes: ['openid', 'profile', this.config.apiScope, this.config.jobsApiScope],
       redirectUri: this.redirectUri,
     };
   }

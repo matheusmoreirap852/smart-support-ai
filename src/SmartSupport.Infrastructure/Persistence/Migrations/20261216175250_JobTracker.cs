@@ -25,7 +25,7 @@ namespace SmartSupport.Infrastructure.Persistence.Migrations
                 columns: table => new
                 {
                     Id = table.Column<Guid>(type: "uuid", nullable: false),
-                    owner_id = table.Column<string>(type: "character varying(128)", maxLength: 128, nullable: false),
+                    owner_id = table.Column<string>(type: "character varying(200)", maxLength: 200, nullable: false),
                     Title = table.Column<string>(type: "character varying(200)", maxLength: 200, nullable: false),
                     Company = table.Column<string>(type: "character varying(200)", maxLength: 200, nullable: false),
                     Location = table.Column<string>(type: "character varying(200)", maxLength: 200, nullable: true),
@@ -49,7 +49,7 @@ namespace SmartSupport.Infrastructure.Persistence.Migrations
                 columns: table => new
                 {
                     Id = table.Column<Guid>(type: "uuid", nullable: false),
-                    owner_id = table.Column<string>(type: "character varying(128)", maxLength: 128, nullable: false),
+                    owner_id = table.Column<string>(type: "character varying(200)", maxLength: 200, nullable: false),
                     Name = table.Column<string>(type: "character varying(120)", maxLength: 120, nullable: false),
                     Content = table.Column<string>(type: "text", nullable: false),
                     file_url = table.Column<string>(type: "character varying(2048)", maxLength: 2048, nullable: true),
@@ -67,7 +67,7 @@ namespace SmartSupport.Infrastructure.Persistence.Migrations
                 columns: table => new
                 {
                     Id = table.Column<Guid>(type: "uuid", nullable: false),
-                    owner_id = table.Column<string>(type: "character varying(128)", maxLength: 128, nullable: false),
+                    owner_id = table.Column<string>(type: "character varying(200)", maxLength: 200, nullable: false),
                     job_opportunity_id = table.Column<Guid>(type: "uuid", nullable: false),
                     resume_id = table.Column<Guid>(type: "uuid", nullable: true),
                     Status = table.Column<string>(type: "character varying(30)", maxLength: 30, nullable: false),
@@ -170,6 +170,39 @@ namespace SmartSupport.Infrastructure.Persistence.Migrations
                 schema: "app",
                 table: "resumes",
                 column: "owner_id");
+
+            // Dados do módulo anterior (public.job_opportunities, migration AddJobOpportunities):
+            // cada vaga vira uma vaga + uma candidatura no novo modelo, preservando o Id da vaga.
+            migrationBuilder.Sql("""
+                INSERT INTO app.job_opportunities
+                    ("Id", owner_id, "Title", "Company", "Location", is_remote, "Salary", "Url", "Description", "Source", external_id, published_at, created_at)
+                SELECT "Id", "OwnerId", "Role", "Company",
+                       CASE WHEN "Workplace" = 'Hybrid' THEN concat_ws(' ', "Location", '(híbrido)') ELSE "Location" END,
+                       "Workplace" = 'Remote', NULL, "SourceUrl", "Description", 'Manual', NULL, NULL, "CreatedAt"
+                FROM public.job_opportunities;
+
+                INSERT INTO app.job_applications
+                    ("Id", owner_id, job_opportunity_id, resume_id, "Status", applied_at, next_step, next_step_at, "Notes",
+                     match_score, analysis_json, analyzed_at, created_at, updated_at, "Version")
+                SELECT gen_random_uuid(), j."OwnerId", j."Id", NULL, m.status,
+                       CASE WHEN m.status = 'Saved' THEN NULL ELSE j."CreatedAt" END,
+                       NULL, NULL,
+                       NULLIF(concat_ws(E'\n', 'Currículo enviado: ' || j."ResumeVersion", j."Notes"), ''),
+                       NULL, NULL, NULL, j."CreatedAt", COALESCE(j."UpdatedAt", j."CreatedAt"), 0
+                FROM public.job_opportunities j
+                CROSS JOIN LATERAL (SELECT CASE
+                    WHEN j."ApplicationStage" IN ('Interested', 'Preparing') AND j."VacancyStatus" = 'Closed' THEN 'Withdrawn'
+                    WHEN j."ApplicationStage" IN ('Interested', 'Preparing') THEN 'Saved'
+                    ELSE j."ApplicationStage" END AS status) m;
+
+                INSERT INTO app.job_application_events ("Id", application_id, "Type", from_status, to_status, "Note", occurred_at)
+                SELECT gen_random_uuid(), a."Id", 'Created', NULL, a."Status", 'Importada do cadastro anterior de vagas.', a.created_at
+                FROM app.job_applications a
+                JOIN public.job_opportunities j ON j."Id" = a.job_opportunity_id;
+                """);
+
+            migrationBuilder.DropTable(
+                name: "job_opportunities");
         }
 
         /// <inheritdoc />
@@ -194,7 +227,42 @@ namespace SmartSupport.Infrastructure.Persistence.Migrations
             migrationBuilder.RenameTable(
                 name: "tickets",
                 schema: "app",
-                newName: "tickets");
+                newName: "tickets",
+                newSchema: "public");
+
+            migrationBuilder.CreateTable(
+                name: "job_opportunities",
+                columns: table => new
+                {
+                    Id = table.Column<Guid>(type: "uuid", nullable: false),
+                    OwnerId = table.Column<string>(type: "character varying(200)", maxLength: 200, nullable: false),
+                    Company = table.Column<string>(type: "character varying(150)", maxLength: 150, nullable: false),
+                    Role = table.Column<string>(type: "character varying(150)", maxLength: 150, nullable: false),
+                    Description = table.Column<string>(type: "text", nullable: false),
+                    SourceUrl = table.Column<string>(type: "character varying(2048)", maxLength: 2048, nullable: true),
+                    Location = table.Column<string>(type: "character varying(150)", maxLength: 150, nullable: true),
+                    Workplace = table.Column<string>(type: "character varying(20)", maxLength: 20, nullable: false),
+                    VacancyStatus = table.Column<string>(type: "character varying(20)", maxLength: 20, nullable: false),
+                    ApplicationStage = table.Column<string>(type: "character varying(20)", maxLength: 20, nullable: false),
+                    ResumeVersion = table.Column<string>(type: "character varying(150)", maxLength: 150, nullable: true),
+                    Notes = table.Column<string>(type: "character varying(4000)", maxLength: 4000, nullable: true),
+                    CreatedAt = table.Column<DateTimeOffset>(type: "timestamp with time zone", nullable: false),
+                    UpdatedAt = table.Column<DateTimeOffset>(type: "timestamp with time zone", nullable: true)
+                },
+                constraints: table =>
+                {
+                    table.PrimaryKey("PK_job_opportunities", x => x.Id);
+                });
+
+            migrationBuilder.CreateIndex(
+                name: "IX_job_opportunities_OwnerId_CreatedAt",
+                table: "job_opportunities",
+                columns: new[] { "OwnerId", "CreatedAt" });
+
+            migrationBuilder.CreateIndex(
+                name: "IX_job_opportunities_OwnerId_VacancyStatus_ApplicationStage",
+                table: "job_opportunities",
+                columns: new[] { "OwnerId", "VacancyStatus", "ApplicationStage" });
         }
     }
 }

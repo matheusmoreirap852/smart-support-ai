@@ -12,7 +12,7 @@ using SmartSupport.Infrastructure.Persistence;
 namespace SmartSupport.Infrastructure.Persistence.Migrations
 {
     [DbContext(typeof(SupportDbContext))]
-    [Migration("20261216174208_JobTracker")]
+    [Migration("20261216175250_JobTracker")]
     partial class JobTracker
     {
         /// <inheritdoc />
@@ -108,8 +108,8 @@ namespace SmartSupport.Infrastructure.Persistence.Migrations
 
                     b.Property<string>("OwnerId")
                         .IsRequired()
-                        .HasMaxLength(128)
-                        .HasColumnType("character varying(128)")
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)")
                         .HasColumnName("owner_id");
 
                     b.Property<Guid?>("ResumeId")
@@ -176,8 +176,8 @@ namespace SmartSupport.Infrastructure.Persistence.Migrations
 
                     b.Property<string>("OwnerId")
                         .IsRequired()
-                        .HasMaxLength(128)
-                        .HasColumnType("character varying(128)")
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)")
                         .HasColumnName("owner_id");
 
                     b.Property<DateTimeOffset?>("PublishedAt")
@@ -235,8 +235,8 @@ namespace SmartSupport.Infrastructure.Persistence.Migrations
 
                     b.Property<string>("OwnerId")
                         .IsRequired()
-                        .HasMaxLength(128)
-                        .HasColumnType("character varying(128)")
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)")
                         .HasColumnName("owner_id");
 
                     b.Property<DateTimeOffset?>("UpdatedAt")

@@ -15,7 +15,7 @@ public static class JobEndpoints
     {
         var group = app.MapGroup("/api/v1/jobs")
             .WithTags("Vagas")
-            .RequireAuthorization(Policies.JobsAccess);
+            .RequireAuthorization(Policies.Jobs);
 
         // currículos
         group.MapGet("/resumes", async (ClaimsPrincipal user, JobTrackerService svc, CancellationToken ct) =>

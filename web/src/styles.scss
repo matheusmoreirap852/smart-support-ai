@@ -838,7 +838,11 @@ td {
 }
 
 .ticket-form input,
-.ticket-form textarea {
+.ticket-form textarea,
+.ticket-form select,
+.ticket-card input,
+.ticket-card textarea,
+.ticket-card select {
   width: 100%;
   padding: 10px 12px;
   border: 1px solid var(--linha);
@@ -848,8 +852,22 @@ td {
   font: 400 0.95rem var(--corpo);
 }
 
-.ticket-form textarea {
+.ticket-form textarea,
+.ticket-card textarea {
   resize: vertical;
+}
+
+.ticket-card label {
+  display: grid;
+  gap: 6px;
+  font-size: 0.84rem;
+  font-weight: 600;
+}
+
+.job-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
 }
 
 .ticket-message {

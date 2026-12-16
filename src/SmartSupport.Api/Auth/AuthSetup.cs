@@ -12,9 +12,15 @@ public static class Policies
     public const string TicketsRead = "tickets:read";
     public const string TicketsWrite = "tickets:write";
     public const string TicketsAccess = "tickets.access";
-
-    /// <summary>Acompanhamento de vagas: usa o mesmo escopo delegado do Entra (tickets.access) ou jobs.access.</summary>
+    public const string JobsRead = "jobs:read";
+    public const string JobsWrite = "jobs:write";
     public const string JobsAccess = "jobs.access";
+
+    /// <summary>
+    /// Política das rotas de vagas: exige usuário identificado (oid/sub) e o escopo jobs.access
+    /// (ou jobs:read/jobs:write). tickets.access também é aceito para tokens emitidos antes do escopo de vagas.
+    /// </summary>
+    public const string Jobs = "jobs";
 }
 
 /// <summary>
@@ -73,9 +79,10 @@ public static class AuthSetup
                 HasScope(ctx.User, Policies.TicketsRead) || HasScope(ctx.User, Policies.TicketsAccess)))
             .AddPolicy(Policies.TicketsWrite, p => p.RequireAssertion(ctx =>
                 HasScope(ctx.User, Policies.TicketsWrite) || HasScope(ctx.User, Policies.TicketsAccess)))
-            .AddPolicy(Policies.JobsAccess, p => p.RequireAssertion(ctx =>
+            .AddPolicy(Policies.Jobs, p => p.RequireAssertion(ctx =>
                 CurrentUser.OwnerId(ctx.User) is not null
-                && (HasScope(ctx.User, Policies.JobsAccess) || HasScope(ctx.User, Policies.TicketsAccess))));
+                && (HasScope(ctx.User, Policies.JobsAccess) || HasScope(ctx.User, Policies.JobsRead)
+                    || HasScope(ctx.User, Policies.JobsWrite) || HasScope(ctx.User, Policies.TicketsAccess))));
 
         return services;
     }

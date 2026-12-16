@@ -13,7 +13,7 @@ internal sealed class ResumeConfiguration : IEntityTypeConfiguration<Resume>
         builder.ToTable("resumes");
         builder.HasKey(r => r.Id);
         builder.Property(r => r.Id).ValueGeneratedNever();
-        builder.Property(r => r.OwnerId).HasColumnName("owner_id").HasMaxLength(128).IsRequired();
+        builder.Property(r => r.OwnerId).HasColumnName("owner_id").HasMaxLength(200).IsRequired();
         builder.Property(r => r.Name).HasMaxLength(Resume.MaxNameLength).IsRequired();
         builder.Property(r => r.Content).IsRequired();
         builder.Property(r => r.FileUrl).HasColumnName("file_url").HasMaxLength(2048);
@@ -29,7 +29,7 @@ internal sealed class JobOpportunityConfiguration : IEntityTypeConfiguration<Job
         builder.ToTable("job_opportunities");
         builder.HasKey(j => j.Id);
         builder.Property(j => j.Id).ValueGeneratedNever();
-        builder.Property(j => j.OwnerId).HasColumnName("owner_id").HasMaxLength(128).IsRequired();
+        builder.Property(j => j.OwnerId).HasColumnName("owner_id").HasMaxLength(200).IsRequired();
         builder.Property(j => j.Title).HasMaxLength(JobOpportunity.MaxTitleLength).IsRequired();
         builder.Property(j => j.Company).HasMaxLength(200).IsRequired();
         builder.Property(j => j.Location).HasMaxLength(200);
@@ -55,7 +55,7 @@ internal sealed class JobApplicationConfiguration : IEntityTypeConfiguration<Job
         builder.ToTable("job_applications");
         builder.HasKey(a => a.Id);
         builder.Property(a => a.Id).ValueGeneratedNever();
-        builder.Property(a => a.OwnerId).HasColumnName("owner_id").HasMaxLength(128).IsRequired();
+        builder.Property(a => a.OwnerId).HasColumnName("owner_id").HasMaxLength(200).IsRequired();
         builder.Property(a => a.JobOpportunityId).HasColumnName("job_opportunity_id");
         builder.Property(a => a.ResumeId).HasColumnName("resume_id");
         builder.Property(a => a.Status).HasConversion<string>().HasMaxLength(30);
