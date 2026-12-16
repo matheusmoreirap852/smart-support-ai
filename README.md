@@ -242,6 +242,32 @@ dotnet test
 
 ---
 
+## Acompanhamento de vagas (Minhas vagas)
+
+Área pessoal em `#/vagas` no front-end e em `/api/v1/jobs` na API para organizar a busca de emprego.
+Os dados são separados por usuário (claim `oid`/`sub` do token do Entra ID) e exigem o escopo
+`tickets.access` (ou `jobs.access`).
+
+| Tela | O que faz |
+|------|-----------|
+| Painel | Totais por status, taxa de resposta, próximos passos, candidaturas paradas há mais de 10 dias e dicas do que melhorar |
+| Buscar vagas | Busca na Adzuna (Brasil), Remotive e Arbeitnow; "Salvar" ou "Me candidatei" registra a vaga. Vagas de LinkedIn, Gupy etc. entram por "Adicionar vaga por link" |
+| Candidaturas | Quadro por status (Salva, Candidatado, Em processo, Entrevista, Aguardando retorno, Oferta, Não aprovado, Desisti) |
+| Detalhe | Currículo enviado, data, próximo passo, anotações, histórico e o botão **Analisar currículo** |
+| Currículos | Versões do currículo (texto para a análise e link opcional para o PDF) |
+
+**Análise do currículo:** com `AI__Provider=AzureOpenAI` o LLM compara currículo e vaga e devolve aderência,
+pontos fortes, palavras-chave que faltam e sugestões. Sem IA configurada (ou se ela falhar) a API usa uma análise
+por palavras-chave.
+
+**Fontes de vagas:** Remotive e Arbeitnow não precisam de chave (respostas ficam 30 min em cache, conforme os
+termos da Remotive). A Adzuna precisa de `app_id`/`app_key` gratuitos em https://developer.adzuna.com/; no
+Container App, configure os secrets `JobSearch__AdzunaAppId` e `JobSearch__AdzunaAppKey`.
+
+**Banco:** as tabelas ficam no schema `app` (`resumes`, `job_opportunities`, `job_applications`,
+`job_application_events`). No Supabase, o schema `public` é exposto pela Data API; por isso a migration
+`JobTracker` também move `tickets` de `public` para `app`. A API aplica a migration ao subir (`MigrateAsync`).
+
 ## Próximos passos
 
 - Transactional Outbox para garantir a publicação do evento junto com o commit.

@@ -1,40 +1,39 @@
-import { ChangeDetectionStrategy, Component, computed, signal } from '@angular/core';
-import { ArchitectureMap } from './architecture-map';
-import { TicketConsole } from './ticket-console';
-import { TriageFlow } from './triage-flow';
-import { ADRS, BROKERS, DADOS, IA, IDEIAS, PAINEIS, REPO, RODAR } from './data';
+import { ChangeDetectionStrategy, Component, DestroyRef, inject, signal } from '@angular/core';
+import { Guide } from './guide';
+import { JobTracker } from './jobs/job-tracker';
 
+/**
+ * Casca do site. O guia da arquitetura continua usando âncoras (#mapa, #fluxo...), então o
+ * acompanhamento de vagas fica em "#/vagas" sem precisar do roteador (funciona no GitHub Pages).
+ */
 @Component({
   selector: 'app-root',
-  imports: [ArchitectureMap, TicketConsole, TriageFlow],
-  templateUrl: './app.html',
+  imports: [Guide, JobTracker],
+  template: `
+    @if (onJobs()) {
+      <app-job-tracker />
+    } @else {
+      <app-guide />
+    }
+  `,
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
 export class App {
-  protected readonly repo = REPO;
-  protected readonly ideias = IDEIAS;
-  protected readonly ia = IA;
-  protected readonly brokers = BROKERS;
-  protected readonly dados = DADOS;
-  protected readonly rodar = RODAR;
-  protected readonly paineis = PAINEIS;
-  protected readonly adrs = ADRS;
+  protected readonly onJobs = signal(isJobsHash());
 
-  private readonly idIdeia = signal(IDEIAS[0].id);
-  protected readonly ideia = computed(() => IDEIAS.find((i) => i.id === this.idIdeia())!);
-  protected readonly copiado = signal<string | null>(null);
-
-  protected escolherIdeia(id: string) {
-    this.idIdeia.set(id);
+  constructor() {
+    const update = () => {
+      const next = isJobsHash();
+      if (next !== this.onJobs()) {
+        this.onJobs.set(next);
+        window.scrollTo({ top: 0 });
+      }
+    };
+    window.addEventListener('hashchange', update);
+    inject(DestroyRef).onDestroy(() => window.removeEventListener('hashchange', update));
   }
+}
 
-  protected async copiar(comando: string) {
-    try {
-      await navigator.clipboard.writeText(comando);
-      this.copiado.set(comando);
-      setTimeout(() => this.copiado.set(null), 1800);
-    } catch {
-      this.copiado.set(null);
-    }
-  }
+function isJobsHash(): boolean {
+  return window.location.hash.startsWith('#/vagas');
 }
