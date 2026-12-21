@@ -58,6 +58,22 @@ public static partial class JobClassifier
         return null;
     }
 
+    /// <summary>Fontes que buscam vagas fora do Brasil (Remotive: remotas do mundo; Arbeitnow: Europa).</summary>
+    public static readonly IReadOnlySet<JobSource> InternationalSources = new HashSet<JobSource> { JobSource.Remotive, JobSource.Arbeitnow };
+
+    /// <summary>
+    /// A vaga serve para quem mora no Brasil? Fontes brasileiras sempre servem. Das internacionais, só as que
+    /// aceitam o Brasil (Brazil, LATAM, Américas, mundo todo) ou não restringem o país.
+    /// </summary>
+    public static bool AcceptsBrazil(JobSearchResult job)
+    {
+        if (!InternationalSources.Contains(job.Source)) return true;
+        var location = Normalize(job.Location);
+        if (BrazilFriendly().IsMatch(location)) return true;
+        // Remotive sem país exigido aparece só como "Remoto".
+        return job.Source == JobSource.Remotive && location.Trim() is "" or "remoto";
+    }
+
     /// <summary>Minúsculas e sem acentos ("Sênior" → "senior").</summary>
     public static string Normalize(string? text)
     {
@@ -69,6 +85,9 @@ public static partial class JobClassifier
                 sb.Append(c);
         return sb.ToString();
     }
+
+    [GeneratedRegex(@"\b(brasil|brazil|latam|latin america|america latina|south america|americas|worldwide|anywhere|global|mundo)\b")]
+    private static partial Regex BrazilFriendly();
 
     [GeneratedRegex(@"\b(hibrid[oa]|hybrid)\b")]
     private static partial Regex Hybrid();

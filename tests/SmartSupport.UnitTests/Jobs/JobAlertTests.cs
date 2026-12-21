@@ -157,3 +157,32 @@ public class JobAlertTests
         alert.SourceList.Should().Equal(JobSource.GitHub);
     }
 }
+
+public class BrazilFilterTests
+{
+    private static JobSearchResult Job(JobSource source, string? location) =>
+        new(source, "1", "Dev .NET", "Acme", location, true, null, "https://x.com/1", "C#", DateTimeOffset.UtcNow);
+
+    [Theory]
+    [InlineData(JobSource.Jooble, "Berlin", true)]            // fonte brasileira sempre serve
+    [InlineData(JobSource.GitHub, null, true)]
+    [InlineData(JobSource.Remotive, "Remoto (Worldwide)", true)]
+    [InlineData(JobSource.Remotive, "Remoto (LATAM)", true)]
+    [InlineData(JobSource.Remotive, "Remoto (Brazil)", true)]
+    [InlineData(JobSource.Remotive, "Remoto", true)]           // sem país exigido
+    [InlineData(JobSource.Remotive, "Remoto (USA Only)", false)]
+    [InlineData(JobSource.Remotive, "Remoto (Europe, UK)", false)]
+    [InlineData(JobSource.Arbeitnow, "Berlin", false)]
+    [InlineData(JobSource.Arbeitnow, "Remote (Germany)", false)]
+    public void Accepts_only_jobs_open_to_Brazil(JobSource source, string? location, bool expected) =>
+        JobClassifier.AcceptsBrazil(Job(source, location)).Should().Be(expected);
+
+    [Fact]
+    public void Matches_drops_foreign_jobs_unless_international_is_asked()
+    {
+        var usOnly = Job(JobSource.Remotive, "Remoto (USA Only)");
+        JobTrackerService.Matches(usOnly, new JobSearchQuery(".NET", null, false), DateTimeOffset.UtcNow).Should().BeFalse();
+        JobTrackerService.Matches(usOnly, new JobSearchQuery(".NET", null, false, IncludeInternational: true), DateTimeOffset.UtcNow)
+            .Should().BeTrue();
+    }
+}

@@ -162,7 +162,12 @@ const FILTERS_KEY = 'vagas.filtros';
             </label>
           }
         </fieldset>
+        <label class="vagas-check">
+          <input type="checkbox" name="international" [(ngModel)]="f.international" />
+          Incluir vagas do exterior que não aceitam quem mora no Brasil (EUA, Europa...)
+        </label>
         <p class="vagas-meta">
+          Por padrão aparecem só vagas do Brasil e remotas abertas a quem está no Brasil.
           Modalidade, senioridade e contrato são lidos do título, das etiquetas e da descrição; vagas que não informam
           ficam de fora quando o filtro está ligado. Vagas sem salário informado continuam aparecendo.
         </p>
@@ -293,6 +298,7 @@ export class JobSearch {
     this.searching.set(true);
     const sources = this.available()
       .filter((s) => s.configured && this.isSourceOn(s.source))
+      .filter((s) => this.f.international || s.source !== 'Arbeitnow')
       .map((s) => s.source);
     const filters: SearchFilters = { ...this.f, sources };
     localStorage.setItem(FILTERS_KEY, JSON.stringify({ ...filters, sources: [] }));
@@ -383,6 +389,7 @@ function loadFilters(): SearchFilters {
     days: null,
     sort: 'Recent',
     sources: [],
+    international: false,
   };
   try {
     const stored = localStorage.getItem(FILTERS_KEY);
