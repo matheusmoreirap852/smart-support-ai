@@ -35,6 +35,13 @@ public sealed class JobAlertOptions
     public int CheckIntervalMinutes { get; set; } = 30;
     /// <summary>Máximo de vagas novas guardadas por execução de uma rotina.</summary>
     public int MaxNewPerRun { get; set; } = 60;
+    /// <summary>Páginas a mais (além da primeira) que cada rotina lê nas fontes de <c>ExtraPageSources</c>.</summary>
+    public int ExtraPages { get; set; } = 1;
+    /// <summary>
+    /// Fontes que recebem as páginas extras. Só o Jooble por padrão: tem 100 chamadas por dia.
+    /// A Adzuna (25 chamadas no total no plano de teste) e o JSearch (200 por mês) ficam de fora.
+    /// </summary>
+    public string[] ExtraPageSources { get; set; } = ["Jooble"];
 }
 
 public sealed record JobAlertRequest(

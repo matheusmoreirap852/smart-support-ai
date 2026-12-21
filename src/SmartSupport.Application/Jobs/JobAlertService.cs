@@ -22,7 +22,11 @@ public sealed class JobAlertService(
     public static readonly IReadOnlyList<JobAlertRequest> Presets =
     [
         new("Vagas .NET (Brasil e remoto)", ".NET", null, null, null, null, null, null),
-        new("Vagas Angular (Brasil e remoto)", "Angular", null, null, null, null, null, null)
+        new("Vagas Angular (Brasil e remoto)", "Angular", null, null, null, null, null, null),
+        new("Forward Deployed Engineer", "Forward Deployed Engineer", null, null, null, null, null, null),
+        new("Vagas OutSystems (Brasil e remoto)", "OutSystems", null, null, null, null, null, null),
+        new("Vagas Python (Brasil e remoto)", "Python", null, null, null, null, null, null),
+        new("Engenheiro de IA", "Engenheiro de IA", null, null, null, null, null, null)
     ];
 
     // ----------------------------------------------------------------- rotinas
@@ -125,8 +129,21 @@ public sealed class JobAlertService(
             return new JobAlertRunDto(alert.Id, 0, 0, search.Error.Message);
         }
 
+        // Páginas extras só nas fontes que paginam de verdade e têm cota para isso (padrão: Jooble).
+        var results = search.Value!.Results.ToList();
+        var sourceStatus = search.Value.Sources.ToList();
+        var extraSources = ExtraPageSources(alert);
+        for (var page = 2; extraSources.Count > 0 && page <= 1 + Math.Max(0, options.ExtraPages); page++)
+        {
+            var more = await tracker.SearchAsync(alert.OwnerId, query with { Page = page, Sources = extraSources }, ct);
+            if (!more.IsSuccess) break;
+            results.AddRange(more.Value!.Results);
+            sourceStatus.AddRange(more.Value.Sources);
+            if (more.Value.Results.Count == 0) break;
+        }
+
         // Vaga já salva nas candidaturas não volta como novidade.
-        var candidates = search.Value!.Results
+        var candidates = results
             .Where(r => r.SavedJobId is null && !string.IsNullOrWhiteSpace(r.Job.Url))
             .Select(r => (Job: r.Job, Key: JobTrackerService.DedupeKey(r.Job)))
             .Where(c => c.Key.Length > 1)
@@ -142,13 +159,22 @@ public sealed class JobAlertService(
                 c.Job.Contract, c.Job.Salary, c.Job.Url, c.Job.Description, c.Job.PublishedAt, now))
             .ToList();
 
-        var failed = search.Value.Sources.Where(s => s.Error is not null).Select(s => s.Source.ToString()).ToList();
+        var failed = sourceStatus.Where(s => s.Error is not null).Select(s => s.Source.ToString()).Distinct().ToList();
         var error = failed.Count > 0 ? $"Sem resposta de: {string.Join(", ", failed)}." : null;
 
         await alerts.AddMatchesAsync(fresh, ct);
         alert.MarkRun(now, fresh.Count, error);
         await alerts.SaveChangesAsync(ct);
         return new JobAlertRunDto(alert.Id, fresh.Count, candidates.Count, error);
+    }
+
+    /// <summary>Fontes que recebem as páginas extras: as de <c>ExtraPageSources</c> que a rotina usa.</summary>
+    private List<JobSource> ExtraPageSources(JobAlert alert)
+    {
+        var configured = options.ExtraPageSources
+            .Select(x => Enum.TryParse<JobSource>(x, true, out var source) ? source : (JobSource?)null)
+            .OfType<JobSource>();
+        return alert.SourceList is { Count: > 0 } chosen ? configured.Where(chosen.Contains).ToList() : configured.ToList();
     }
 
     // ----------------------------------------------------------------- vagas encontradas
