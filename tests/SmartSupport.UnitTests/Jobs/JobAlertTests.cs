@@ -110,12 +110,13 @@ public class JobAlertTests
     }
 
     [Fact]
-    public async Task Presets_create_dotnet_and_angular_once()
+    public async Task Presets_create_each_suggestion_once()
     {
         var (alerts, _, _, _, _) = Build();
-        (await alerts.CreatePresetsAsync(Owner, default)).Select(a => a.Keywords).Should().BeEquivalentTo([".NET", "Angular"]);
+        (await alerts.CreatePresetsAsync(Owner, default)).Select(a => a.Keywords)
+            .Should().BeEquivalentTo([".NET", "Angular", "Forward Deployed Engineer", "Python", "Engenheiro de IA"]);
         (await alerts.CreatePresetsAsync(Owner, default)).Should().BeEmpty();
-        (await alerts.ListAsync(Owner, default)).Should().HaveCount(2);
+        (await alerts.ListAsync(Owner, default)).Should().HaveCount(5);
     }
 
     [Theory]

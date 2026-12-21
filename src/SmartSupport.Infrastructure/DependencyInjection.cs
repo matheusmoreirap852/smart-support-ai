@@ -1,6 +1,7 @@
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Http.Resilience;
 using MongoDB.Driver;
 using SmartSupport.Application.Abstractions;
 using SmartSupport.Infrastructure.Caching;
@@ -36,31 +37,42 @@ public static class DependencyInjection
 
         // Busca de vagas. Sem chave: Remotive, Arbeitnow e repositórios do GitHub. Com chave gratuita: Adzuna, Jooble, Careerjet e JSearch.
         services.Configure<JobSearchOptions>(config.GetSection(JobSearchOptions.Section));
-        services.AddHttpClient<AdzunaJobSearchProvider>(ConfigureJobClient);
-        services.AddHttpClient<RemotiveJobSearchProvider>(ConfigureJobClient);
-        services.AddHttpClient<ArbeitnowJobSearchProvider>(ConfigureJobClient);
+        services.AddHttpClient<AdzunaJobSearchProvider>(ConfigureJobClient).AddJobSourceResilience();
+        services.AddHttpClient<RemotiveJobSearchProvider>(ConfigureJobClient).AddJobSourceResilience();
+        services.AddHttpClient<ArbeitnowJobSearchProvider>(ConfigureJobClient).AddJobSourceResilience();
         services.AddTransient<IJobSearchProvider>(sp => sp.GetRequiredService<AdzunaJobSearchProvider>());
         services.AddTransient<IJobSearchProvider>(sp => sp.GetRequiredService<RemotiveJobSearchProvider>());
         services.AddTransient<IJobSearchProvider>(sp => sp.GetRequiredService<ArbeitnowJobSearchProvider>());
-        services.AddHttpClient<GitHubJobSearchProvider>(ConfigureJobClient);
-        services.AddHttpClient<JoobleJobSearchProvider>(ConfigureJobClient);
-        services.AddHttpClient<CareerjetJobSearchProvider>(ConfigureJobClient);
-        services.AddHttpClient<JSearchJobSearchProvider>(ConfigureJobClient);
+        services.AddHttpClient<GitHubJobSearchProvider>(ConfigureJobClient).AddJobSourceResilience();
+        services.AddHttpClient<JoobleJobSearchProvider>(ConfigureJobClient).AddJobSourceResilience();
+        services.AddHttpClient<CareerjetJobSearchProvider>(ConfigureJobClient).AddJobSourceResilience();
+        services.AddHttpClient<JSearchJobSearchProvider>(ConfigureJobClient).AddJobSourceResilience();
         services.AddTransient<IJobSearchProvider>(sp => sp.GetRequiredService<GitHubJobSearchProvider>());
         services.AddTransient<IJobSearchProvider>(sp => sp.GetRequiredService<JoobleJobSearchProvider>());
         services.AddTransient<IJobSearchProvider>(sp => sp.GetRequiredService<CareerjetJobSearchProvider>());
         services.AddTransient<IJobSearchProvider>(sp => sp.GetRequiredService<JSearchJobSearchProvider>());
 
-        // Cache: Redis
+        // Cache: Redis; sem Redis, uma tabela no Postgres (app.cache_entries); sem nenhum dos dois, memória.
+        // A Container App escala para zero réplicas: cache só em memória some a cada vez que a API desliga,
+        // e as buscas voltariam a gastar a cota diária das fontes (Jooble, Adzuna, JSearch).
         var redis = config.GetConnectionString("Redis");
-        if (string.IsNullOrWhiteSpace(redis))
-            services.AddDistributedMemoryCache();
-        else
+        if (!string.IsNullOrWhiteSpace(redis))
             services.AddStackExchangeRedisCache(o =>
             {
                 o.Configuration = redis;
                 o.InstanceName = "smartsupport:";
             });
+        else if (!string.IsNullOrWhiteSpace(postgres))
+            services.AddDistributedPostgresCache(o =>
+            {
+                o.ConnectionString = postgres;
+                o.SchemaName = SupportDbContext.Schema;
+                o.TableName = "cache_entries";
+                o.CreateIfNotExists = true;
+                o.ExpiredItemsDeletionInterval = TimeSpan.FromMinutes(30);
+            });
+        else
+            services.AddDistributedMemoryCache();
         services.AddSingleton<ICacheStore, DistributedCacheStore>();
 
         // NoSQL: MongoDB
@@ -99,9 +111,36 @@ public static class DependencyInjection
 
     private static void ConfigureJobClient(HttpClient client)
     {
-        client.Timeout = TimeSpan.FromSeconds(10);
+        // Os tempos limite por tentativa e total ficam no pipeline de resiliência (AddJobSourceResilience).
+        client.Timeout = Timeout.InfiniteTimeSpan;
         client.DefaultRequestHeaders.UserAgent.ParseAdd("SmartSupportJobTracker/1.0");
     }
+
+    /// <summary>
+    /// Novas tentativas nas fontes de vagas: até 2 a mais, com espera crescente, em falha de rede, timeout
+    /// ou resposta 5xx/408. 429 (cota estourada) não é repetido, porque repetir só gastaria mais cota.
+    /// Cada tentativa tem até 10 s e a busca inteira na fonte até 25 s.
+    /// </summary>
+    internal static IHttpClientBuilder AddJobSourceResilience(this IHttpClientBuilder builder)
+    {
+        builder.AddStandardResilienceHandler(o =>
+        {
+            o.AttemptTimeout.Timeout = TimeSpan.FromSeconds(10);
+            o.TotalRequestTimeout.Timeout = TimeSpan.FromSeconds(25);
+            o.CircuitBreaker.SamplingDuration = TimeSpan.FromSeconds(30);
+            o.Retry.MaxRetryAttempts = 2;
+            o.Retry.Delay = TimeSpan.FromMilliseconds(500);
+            o.Retry.ShouldHandle = args => ValueTask.FromResult(IsTransient(args.Outcome));
+        });
+        return builder;
+    }
+
+    internal static bool IsTransient(Polly.Outcome<HttpResponseMessage> outcome) => outcome switch
+    {
+        { Exception: HttpRequestException or Polly.Timeout.TimeoutRejectedException } => true,
+        { Result: { } response } => (int)response.StatusCode >= 500 || response.StatusCode == System.Net.HttpStatusCode.RequestTimeout,
+        _ => false
+    };
 
     private static void UseInMemoryDatabaseFallback(this DbContextOptionsBuilder options) =>
         options.UseInMemoryDatabase("smartsupport");

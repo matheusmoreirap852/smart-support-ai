@@ -55,12 +55,22 @@ interface AlertForm {
 
       @if (store.alerts().length === 0 && loaded()) {
         <div class="ticket-card vagas-rotina-vazia">
-          <h3>Comece com as rotinas de .NET e Angular</h3>
-          <p>Cria duas buscas diárias, no Brasil e remotas, e já roda a primeira agora com as vagas dos últimos 30 dias.</p>
+          <h3>Comece com as rotinas sugeridas</h3>
+          <p>
+            Cria buscas diárias de .NET, Angular, Forward Deployed Engineer, Python e Engenheiro de IA, no Brasil e
+            remotas, e já roda a primeira agora com as vagas dos últimos 30 dias.
+          </p>
           <button type="button" class="botao botao-principal" [disabled]="busy()" (click)="createPresets()">
-            {{ busy() ? 'Buscando vagas...' : 'Criar rotinas .NET e Angular' }}
+            {{ busy() ? 'Buscando vagas...' : 'Criar rotinas sugeridas' }}
           </button>
         </div>
+      } @else if (loaded()) {
+        <p class="vagas-meta">
+          <button type="button" class="botao botao-pequeno" [disabled]="busy()" (click)="createPresets()">
+            {{ busy() ? 'Buscando vagas...' : 'Adicionar as rotinas sugeridas que faltam' }}
+          </button>
+          (.NET, Angular, Forward Deployed Engineer, Python e Engenheiro de IA)
+        </p>
       }
 
       @if (matches().length > 0) {
@@ -266,9 +276,13 @@ export class JobAlerts {
   protected async createPresets(): Promise<void> {
     await this.busyWhile(async () => {
       const created = await this.api.createPresetAlerts();
+      if (created.length === 0) {
+        this.store.info('Você já tem todas as rotinas sugeridas.');
+        return;
+      }
       let found = 0;
       for (const alert of created) found += (await this.api.runAlert(alert.id)).newMatches;
-      this.store.info(`Rotinas criadas. A primeira busca trouxe ${found} vaga(s).`);
+      this.store.info(`${created.length} rotina(s) criada(s). A primeira busca trouxe ${found} vaga(s).`);
     });
   }
 
