@@ -114,9 +114,9 @@ public class JobAlertTests
     {
         var (alerts, _, _, _, _) = Build();
         (await alerts.CreatePresetsAsync(Owner, default)).Select(a => a.Keywords)
-            .Should().BeEquivalentTo([".NET", "Angular", "Forward Deployed Engineer", "Python", "Engenheiro de IA"]);
+            .Should().BeEquivalentTo([".NET", "Angular", "Forward Deployed Engineer", "OutSystems", "Python", "Engenheiro de IA"]);
         (await alerts.CreatePresetsAsync(Owner, default)).Should().BeEmpty();
-        (await alerts.ListAsync(Owner, default)).Should().HaveCount(5);
+        (await alerts.ListAsync(Owner, default)).Should().HaveCount(6);
     }
 
     [Theory]

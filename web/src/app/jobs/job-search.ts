@@ -84,6 +84,14 @@ const FILTERS_KEY = 'vagas.filtros';
             {{ searching() ? 'Buscando...' : 'Buscar' }}
           </button>
         </div>
+        <div class="vagas-chips vagas-atalhos">
+          <span class="vagas-meta">Atalhos:</span>
+          @for (term of quickTerms; track term) {
+            <button type="button" class="botao botao-pequeno" [disabled]="searching()" (click)="quickSearch(term)">
+              {{ term }}
+            </button>
+          }
+        </div>
 
         <div class="vagas-grade vagas-grade-filtros">
           <label>
@@ -287,6 +295,14 @@ export class JobSearch {
       localStorage.setItem(`${FILTERS_KEY}.off`, JSON.stringify([...next]));
       return next;
     });
+  }
+
+  /** Buscas rápidas pelas tecnologias que o usuário acompanha. */
+  protected readonly quickTerms = ['.NET', 'Angular', 'OutSystems', 'Python', 'Forward Deployed Engineer', 'Engenheiro de IA'];
+
+  protected quickSearch(term: string): void {
+    this.f.q = term;
+    void this.search();
   }
 
   protected async search(): Promise<void> {

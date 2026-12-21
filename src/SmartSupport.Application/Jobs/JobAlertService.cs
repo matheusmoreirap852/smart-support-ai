@@ -24,6 +24,7 @@ public sealed class JobAlertService(
         new("Vagas .NET (Brasil e remoto)", ".NET", null, null, null, null, null, null),
         new("Vagas Angular (Brasil e remoto)", "Angular", null, null, null, null, null, null),
         new("Forward Deployed Engineer", "Forward Deployed Engineer", null, null, null, null, null, null),
+        new("Vagas OutSystems (Brasil e remoto)", "OutSystems", null, null, null, null, null, null),
         new("Vagas Python (Brasil e remoto)", "Python", null, null, null, null, null, null),
         new("Engenheiro de IA", "Engenheiro de IA", null, null, null, null, null, null)
     ];

@@ -90,7 +90,7 @@ public class JobAlertPagingTests
 
         var created = await alerts.CreatePresetsAsync(Owner, default);
 
-        created.Select(a => a.Keywords).Should().BeEquivalentTo(["Angular", "Forward Deployed Engineer", "Python", "Engenheiro de IA"]);
+        created.Select(a => a.Keywords).Should().BeEquivalentTo(["Angular", "Forward Deployed Engineer", "OutSystems", "Python", "Engenheiro de IA"]);
         (await alerts.CreatePresetsAsync(Owner, default)).Should().BeEmpty();
     }
 

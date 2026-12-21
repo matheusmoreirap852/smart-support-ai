@@ -57,7 +57,7 @@ interface AlertForm {
         <div class="ticket-card vagas-rotina-vazia">
           <h3>Comece com as rotinas sugeridas</h3>
           <p>
-            Cria buscas diárias de .NET, Angular, Forward Deployed Engineer, Python e Engenheiro de IA, no Brasil e
+            Cria buscas diárias de .NET, Angular, Forward Deployed Engineer, OutSystems, Python e Engenheiro de IA, no Brasil e
             remotas, e já roda a primeira agora com as vagas dos últimos 30 dias.
           </p>
           <button type="button" class="botao botao-principal" [disabled]="busy()" (click)="createPresets()">
@@ -69,7 +69,7 @@ interface AlertForm {
           <button type="button" class="botao botao-pequeno" [disabled]="busy()" (click)="createPresets()">
             {{ busy() ? 'Buscando vagas...' : 'Adicionar as rotinas sugeridas que faltam' }}
           </button>
-          (.NET, Angular, Forward Deployed Engineer, Python e Engenheiro de IA)
+          (.NET, Angular, Forward Deployed Engineer, OutSystems, Python e Engenheiro de IA)
         </p>
       }
 
