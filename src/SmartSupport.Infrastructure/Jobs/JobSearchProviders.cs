@@ -1,6 +1,7 @@
 using System.Globalization;
 using System.Net;
 using System.Net.Http.Json;
+using System.Text.Json;
 using System.Text.Json.Serialization;
 using System.Text.RegularExpressions;
 using Microsoft.Extensions.Options;
@@ -87,6 +88,7 @@ internal static partial class JobText
 /// <remarks>Planos de teste da Adzuna têm poucas chamadas; cada busca fica 6 h em cache.</remarks>
 public sealed class AdzunaJobSearchProvider(HttpClient http, ICacheStore cache, IOptions<JobSearchOptions> options) : IJobSearchProvider
 {
+    private static readonly JsonSerializerOptions JsonOptions = new(JsonSerializerDefaults.Web);
     private readonly JobSearchOptions _options = options.Value;
 
     public JobSource Source => JobSource.Adzuna;
@@ -110,7 +112,11 @@ public sealed class AdzunaJobSearchProvider(HttpClient http, ICacheStore cache, 
 
         var url = $"https://api.adzuna.com/v1/api/jobs/{path}" +
                   $"?app_id={Uri.EscapeDataString(_options.AdzunaAppId!)}&app_key={Uri.EscapeDataString(_options.AdzunaAppKey!)}" + filters;
-        var response = await http.GetFromJsonAsync<AdzunaResponse>(url, ct);
+        // A Adzuna responde "charset=utf8" (sem hífen), que o ReadFromJsonAsync recusa: lê o corpo direto como UTF-8.
+        using var httpResponse = await http.GetAsync(url, ct);
+        httpResponse.EnsureSuccessStatusCode();
+        await using var body = await httpResponse.Content.ReadAsStreamAsync(ct);
+        var response = await JsonSerializer.DeserializeAsync<AdzunaResponse>(body, JsonOptions, ct);
         var results = (response?.Results ?? []).Select(r => new JobSearchResult(
             JobSource.Adzuna,
             r.Id,

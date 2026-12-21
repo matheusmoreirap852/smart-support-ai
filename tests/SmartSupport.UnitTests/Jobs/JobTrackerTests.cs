@@ -192,7 +192,7 @@ public class JobSearchProviderTests
             {"results":[{"id":"9","title":"Dev <strong>.NET</strong>","description":"Vaga remota C#","created":"2026-12-15T10:00:00Z",
               "redirect_url":"https://adzuna.com.br/9","salary_min":8000,"salary_max":12000,
               "company":{"display_name":"ACME"},"location":{"display_name":"São Paulo"}}]}
-            """);
+            """, "application/json; charset=utf8"); // a Adzuna manda "utf8" sem hífen
         var provider = new AdzunaJobSearchProvider(new HttpClient(handler), EmptyCache(), Options());
 
         var results = await provider.SearchAsync(new JobSearchQuery("dev .net", "São Paulo", false), CancellationToken.None);
@@ -241,7 +241,7 @@ public class JobSearchProviderTests
         results.Should().ContainSingle(r => r.ExternalId == "a");
     }
 
-    private sealed class StubHandler(string json) : HttpMessageHandler
+    private sealed class StubHandler(string json, string? contentType = null) : HttpMessageHandler
     {
         public Uri? LastUri { get; private set; }
 
@@ -250,8 +250,19 @@ public class JobSearchProviderTests
             LastUri = request.RequestUri;
             return Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK)
             {
-                Content = new StringContent(json, Encoding.UTF8, "application/json")
+                Content = Content()
             });
+        }
+
+        private HttpContent Content()
+        {
+            var content = new StringContent(json, Encoding.UTF8, "application/json");
+            if (contentType is not null)
+            {
+                content.Headers.Remove("Content-Type");
+                content.Headers.TryAddWithoutValidation("Content-Type", contentType);
+            }
+            return content;
         }
     }
 }

@@ -1,10 +1,13 @@
 name: job-alerts
 
-# Acorda a API todo dia às 8h (horário de Brasília) para as rotinas de vagas rodarem.
+# Acorda a API todo dia depois das 8h (horário de Brasília) para as rotinas de vagas rodarem.
+# O agendamento do GitHub atrasa (às vezes horas), por isso há várias tentativas; as rotinas só rodam uma vez por dia.
 # A Container App pode ficar com zero réplicas; ao subir, a API roda as rotinas pendentes sozinha.
 on:
   schedule:
-    - cron: "0 11 * * *"
+    - cron: "7 11 * * *"
+    - cron: "37 11 * * *"
+    - cron: "7 12 * * *"
   workflow_dispatch:
 
 permissions: {}
