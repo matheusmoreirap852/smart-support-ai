@@ -51,7 +51,7 @@ public static class JobEndpoints
                     .ToList();
                 var query = new JobSearchQuery(p.Q ?? string.Empty, p.Location, p.Remote ?? false, p.Page ?? 1,
                     p.Workplace, p.Seniority, p.Contract, p.MinSalary, p.Days, sources, p.Sort ?? JobSearchSort.Recent,
-                    ClientIp(http), http.Request.Headers.UserAgent.ToString());
+                    ClientIp(http), http.Request.Headers.UserAgent.ToString(), p.International ?? false);
                 return (await svc.SearchAsync(Owner(user), query, ct)).ToHttp();
             })
             .WithSummary("Busca vagas em todas as fontes configuradas, com filtros de modalidade, senioridade, contrato, salário, data e fonte.");
@@ -152,7 +152,7 @@ public static class JobEndpoints
     /// <summary>Filtros da busca. sources: lista separada por vírgula (ex.: GitHub,Jooble).</summary>
     public sealed record SearchParameters(
         string? Q, string? Location, bool? Remote, int? Page, Workplace? Workplace, Seniority? Seniority,
-        ContractType? Contract, decimal? MinSalary, int? Days, string? Sources, JobSearchSort? Sort);
+        ContractType? Contract, decimal? MinSalary, int? Days, string? Sources, JobSearchSort? Sort, bool? International);
 
     // O Container App fica atrás de um proxy: o IP do usuário vem no X-Forwarded-For (o Careerjet exige).
     private static string? ClientIp(HttpContext http) =>

@@ -113,7 +113,7 @@ public class JobTrackerServiceTests
             new JobSearchResult(JobSource.Remotive, "1", "Dev", "ACME", "Remoto", true, null, "https://r.com/1", "C#", DateTimeOffset.UtcNow)
         ]);
         var broken = Substitute.For<IJobSearchProvider>();
-        broken.Source.Returns(JobSource.Arbeitnow);
+        broken.Source.Returns(JobSource.Jooble);
         broken.IsConfigured.Returns(true);
         broken.SearchAsync(Arg.Any<JobSearchQuery>(), _ct).Returns<IReadOnlyList<JobSearchResult>>(_ => throw new HttpRequestException("down"));
         _repo.SavedExternalIdsAsync("u1", JobSource.Remotive, Arg.Any<IReadOnlyCollection<string>>(), _ct).Returns([]);
@@ -121,7 +121,7 @@ public class JobTrackerServiceTests
         var result = await Service(ok, broken).SearchAsync("u1", new JobSearchQuery("dev", null, false), _ct);
 
         result.Value!.Results.Should().ContainSingle();
-        result.Value.Sources.Should().Contain(s => s.Source == JobSource.Arbeitnow && s.Error != null);
+        result.Value.Sources.Should().Contain(s => s.Source == JobSource.Jooble && s.Error != null);
     }
 
     [Fact]

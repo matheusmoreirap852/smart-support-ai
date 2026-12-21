@@ -58,8 +58,8 @@ export const SOURCE_INFO: Record<JobSource, { label: string; about: string; sign
   Jooble: { label: 'Jooble', about: 'Agregador com vagas do Brasil', signup: 'https://br.jooble.org/api/about' },
   Careerjet: { label: 'Careerjet', about: 'Buscador com edição brasileira', signup: 'https://www.careerjet.com.br/partners/api' },
   JSearch: { label: 'JSearch (Google Jobs)', about: 'LinkedIn, Gupy, Indeed e sites de empresas', signup: 'https://rapidapi.com/letscrape-6bRBa3QguO5/api/jsearch' },
-  Remotive: { label: 'Remotive', about: 'Vagas remotas internacionais' },
-  Arbeitnow: { label: 'Arbeitnow', about: 'Vagas da Europa (muitas em alemão)' },
+  Remotive: { label: 'Remotive', about: 'Remotas de empresas de fora que aceitam o Brasil' },
+  Arbeitnow: { label: 'Arbeitnow', about: 'Vagas da Europa; só com "Incluir vagas do exterior"' },
 };
 
 export function optionLabel<T extends string>(options: { value: T; label: string }[], value: T | null | undefined): string {
@@ -76,6 +76,8 @@ export interface SearchFilters {
   days: number | null;
   sort: SearchSort;
   sources: JobSource[];
+  /** Incluir vagas que não aceitam quem mora no Brasil (EUA, Europa...). */
+  international: boolean;
 }
 
 export const STATUSES: { value: ApplicationStatus; label: string }[] = [
@@ -321,6 +323,7 @@ export class JobApiService {
     if (f.minSalary) params = params.set('minSalary', f.minSalary);
     if (f.days) params = params.set('days', f.days);
     if (f.sources.length) params = params.set('sources', f.sources.join(','));
+    if (f.international) params = params.set('international', true);
     return this.get<SearchResponse>('/search', params);
   }
 

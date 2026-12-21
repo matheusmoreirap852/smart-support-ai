@@ -63,7 +63,8 @@ public sealed record JobSearchQuery(
     IReadOnlyCollection<JobSource>? Sources = null,
     JobSearchSort Sort = JobSearchSort.Recent,
     string? ClientIp = null,
-    string? UserAgent = null)
+    string? UserAgent = null,
+    bool IncludeInternational = false)
 {
     /// <summary>Modalidade efetiva: "só remotas" equivale a Workplace = Remote.</summary>
     public Workplace? EffectiveWorkplace => RemoteOnly ? Domain.Jobs.Workplace.Remote : Workplace;

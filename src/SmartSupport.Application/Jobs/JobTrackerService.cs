@@ -63,7 +63,10 @@ public sealed class JobTrackerService(
             return Error.Validation("Informe o que você procura (ex.: desenvolvedor .NET).");
 
         var providers = searchProviders
-            .Where(p => query.Sources is not { Count: > 0 } || query.Sources.Contains(p.Source))
+            .Where(p => query.Sources is { Count: > 0 }
+                ? query.Sources.Contains(p.Source)
+                // Sem fontes escolhidas: Arbeitnow (Europa) só entra quando pedem vagas do exterior.
+                : query.IncludeInternational || p.Source != JobSource.Arbeitnow)
             .ToList();
         var tasks = providers.Select(async p =>
         {
@@ -122,6 +125,7 @@ public sealed class JobTrackerService(
     /// </summary>
     public static bool Matches(JobSearchResult job, JobSearchQuery query, DateTimeOffset now)
     {
+        if (!query.IncludeInternational && !JobClassifier.AcceptsBrazil(job)) return false;
         if (query.EffectiveWorkplace is { } workplace && job.Workplace != workplace) return false;
         if (query.Seniority is { } seniority && job.Seniority != seniority) return false;
         if (query.Contract is { } contract && job.Contract != contract) return false;
