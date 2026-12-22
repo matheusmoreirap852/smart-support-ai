@@ -24,6 +24,7 @@
     <ProjectReference Include="..\..\src\SmartSupport.Application\SmartSupport.Application.csproj" />
     <ProjectReference Include="..\..\src\SmartSupport.AI\SmartSupport.AI.csproj" />
     <ProjectReference Include="..\..\src\SmartSupport.Infrastructure\SmartSupport.Infrastructure.csproj" />
+    <ProjectReference Include="..\..\src\SmartSupport.Payments\SmartSupport.Payments.csproj" />
   </ItemGroup>
 
 </Project>

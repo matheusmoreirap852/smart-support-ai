@@ -79,6 +79,7 @@ src/
   SmartSupport.Api             REST (Minimal APIs), GraphQL (Hot Chocolate), JWT, OpenTelemetry
   SmartSupport.Worker          Consumidor de eventos (triagem assíncrona)
   SmartSupport.Gateway         API Gateway com YARP
+  SmartSupport.Payments        Microserviço independente de checkout e pagamentos
   SmartSupport.McpServer       Servidor Model Context Protocol (tools para agentes)
 tests/SmartSupport.UnitTests   xUnit + NSubstitute + FluentAssertions
 web/                           Guia interativo da arquitetura (Angular 20), publicado no GitHub Pages
@@ -101,7 +102,7 @@ docs/adr                       Decisões de arquitetura
 | **DDD** | `Ticket` como Aggregate Root com invariantes, `CustomerEmail` como Value Object e eventos de domínio traduzidos em eventos de integração |
 | **Clean Architecture / Hexagonal** | Domain e Application sem dependências de infraestrutura. Portas em `Application/Abstractions/Ports.cs`, adaptadores em Infrastructure e AI |
 | **Observabilidade / APM / Datadog** | OpenTelemetry (traces, métricas e runtime), propagação `traceparent` nas mensagens Kafka, métricas de negócio, exportação OTLP para o Datadog Agent; health checks de liveness/readiness |
-| **Testes unitários** | 32 testes: domínio, casos de uso com mocks, RAG, chunking e triagem |
+| **Testes unitários** | 81 testes: domínio, casos de uso, RAG, triagem, busca de vagas e pagamentos |
 | **Cache com Redis** | Cache-aside em `GetTicketHandler`, invalidação na escrita e tolerância a falhas do cache |
 | **Containers / Kubernetes** | Dockerfile multi-stage não-root; Deployments, HPA, PDB, probes, KEDA (escala pelo lag do Kafka), Ingress |
 | **ORM** | EF Core com Fluent API (sem atributos no domínio), value converters, concorrência otimista (`Version`) e índices |
@@ -161,6 +162,67 @@ Para obter um JWT, envie a chave somente no cabeçalho `X-Demo-Token-Key` para `
 com corpo `{}` e use o `access_token` retornado como `Authorization: Bearer <token>`. Os dados ficam
 somente em memória e são perdidos quando o container reinicia ou escala para zero; não use esse modo
 para dados reais. Para produção, configure um provedor OIDC em `Auth__Authority`.
+
+### Microserviço de pagamentos
+
+`SmartSupport.Payments` é um processo independente: tem API, banco PostgreSQL e migrations próprios e não lê nem grava
+nas tabelas da API principal. O primeiro fluxo usa Checkout Pro na conta Mercado Pago do proprietário:
+
+1. Configure serviços e preços fixos em `Payments:Catalog` no servidor. O front-end envia somente `offerId` e e-mail;
+   o valor é sempre calculado no servidor.
+2. `POST /api/v1/checkouts` recebe um UUID em `Idempotency-Key`, cria o pedido pendente e retorna o link hospedado do checkout.
+3. No painel do Mercado Pago, em **Configuração de webhooks**, cadastre `https://<host>/webhooks/mercadopago` com o evento
+   **Order (Mercado Pago)** e guarde a assinatura secreta em `MercadoPago:WebhookSecret`. O serviço valida a assinatura e
+   consulta a order na API do Mercado Pago (`GET /v1/orders/{id}`); só atualiza o pedido quando pedido, valor, moeda e
+   conta recebedora conferem. Notificações repetidas atualizam a mesma transação.
+4. `GET /api/v1/admin/orders` e `PUT /api/v1/admin/orders/{id}/fulfillment` exigem `X-Payments-Admin-Key`.
+   O serviço só permite iniciar/concluir o atendimento após status aprovado; o atendimento continua manual.
+5. O site público mostra as ofertas da API quando `paymentsApiBaseUrl` está preenchido em `web/public/config.json`.
+   O valor vazio mantém o checkout desabilitado. Em desenvolvimento local, use `http://localhost:5090`;
+   não publique esse endereço local no site hospedado.
+
+O token de acesso, segredo do webhook, chave administrativa e string de conexão são configurações somente do servidor
+(em produção, Azure Container App Secrets). Nunca os exponha no Angular ou no repositório. O token define o ambiente:
+o de teste do Checkout Pro também começa com `APP_USR-`, igual ao de produção. Confira no painel de qual aba (Teste ou
+Produção) ele veio antes de publicar.
+O banco de pagamentos deve ser provisionado separadamente; não aponte `ConnectionStrings__Payments` para o banco
+principal. Em produção, configure URLs públicas HTTPS, `MercadoPago__CollectorId` e uma chave administrativa forte.
+
+Para desenvolvimento local, adicione ao `Payments:Catalog` em `src/SmartSupport.Payments/appsettings.json` uma oferta
+com `Id`, `Name`, `Description` e `UnitAmount`. Em Azure, esses itens podem ser variáveis de configuração como
+`Payments__Catalog__0__Id`, `Payments__Catalog__0__Name`, `Payments__Catalog__0__Description` e
+`Payments__Catalog__0__UnitAmount`. Configure credenciais e URLs de teste fora do repositório, e rode:
+
+```bash
+docker compose up -d payments-postgres
+ConnectionStrings__Payments='Host=localhost;Database=smartpayments;Username=smartpayments;Password=smartpayments' \
+ASPNETCORE_URLS=http://localhost:5090 dotnet run --project src/SmartSupport.Payments
+# http://localhost:5090/swagger
+# ou, com docker compose, http://localhost:5090/swagger
+```
+
+O callback precisa ser acessível pela internet para o Mercado Pago; em desenvolvimento, use uma URL HTTPS de túnel e
+cadastre-a no painel de Webhooks da aplicação. Confirme pagamentos pelo webhook assinado, nunca pelo redirecionamento
+do navegador. Veja também a documentação oficial da [API de Orders](https://www.mercadopago.com.br/developers/pt/docs/checkout-pro-orders/overview)
+e das [notificações](https://www.mercadopago.com.br/developers/pt/docs/checkout-pro-orders/notifications).
+
+Para testar o fluxo no site local, inicie também o front-end com `npm --prefix web start`.
+`paymentsApiBaseUrl` fica automaticamente em `http://localhost:5090` quando o site roda em localhost e o campo
+está vazio. O catálogo de demonstração local pode ser mantido no User Secrets do .NET, fora do repositório:
+
+```bash
+dotnet user-secrets init --project src/SmartSupport.Payments
+dotnet user-secrets set "Payments:Catalog:0:Id" "teste-checkout" --project src/SmartSupport.Payments
+dotnet user-secrets set "Payments:Catalog:0:Name" "Teste de pagamento" --project src/SmartSupport.Payments
+dotnet user-secrets set "Payments:Catalog:0:Description" "Validação do Checkout Pro em ambiente de teste" --project src/SmartSupport.Payments
+dotnet user-secrets set "Payments:Catalog:0:UnitAmount" "1.00" --project src/SmartSupport.Payments
+```
+
+Configure `MercadoPago:AccessToken` com o Access Token de teste e `MercadoPago:WebhookSecret` com o segredo do webhook
+usando User Secrets ou variáveis de ambiente; não os salve no repositório nem no front-end. A criação do checkout
+também exige `SuccessUrl`, `PendingUrl` e `FailureUrl` HTTPS. Para receber o webhook localmente,
+use um túnel HTTPS para a porta `5090`, registre `https://<túnel>/webhooks/mercadopago` no painel e configure esse
+segredo no serviço. A API permite a origem local `http://localhost:4200`.
 
 ### Front-end: autenticação e uso da API
 

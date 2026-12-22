@@ -458,7 +458,7 @@ export const RODAR = [
   {
     titulo: 'Testes',
     comando: 'dotnet test',
-    nota: '32 testes unitários: domínio, casos de uso, RAG, chunking e triagem',
+    nota: '88 testes unitários: domínio, casos de uso, RAG, triagem, vagas e pagamentos',
   },
 ];
 

@@ -3,6 +3,7 @@ import type { IPublicClientApplication } from '@azure/msal-browser';
 
 export interface AppRuntimeConfig {
   apiBaseUrl: string;
+  paymentsApiBaseUrl: string;
   tenantId: string;
   clientId: string;
   apiScope: string;
