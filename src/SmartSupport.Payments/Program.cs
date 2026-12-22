@@ -1,5 +1,6 @@
 using System.Text;
 using System.Text.Json.Serialization;
+using System.Threading.RateLimiting;
 using Microsoft.EntityFrameworkCore;
 using SmartSupport.Payments.Configuration;
 using SmartSupport.Payments.Endpoints;
@@ -60,6 +61,17 @@ builder.Services.AddHttpClient<MercadoPagoClient>(client =>
     client.Timeout = TimeSpan.FromSeconds(15);
 });
 builder.Services.AddProblemDetails();
+// O checkout é público: limita as criações por IP para evitar pedidos em massa.
+builder.Services.AddRateLimiter(options =>
+{
+    options.RejectionStatusCode = StatusCodes.Status429TooManyRequests;
+    options.AddPolicy(PaymentEndpoints.CheckoutRateLimit, http =>
+        RateLimitPartition.GetFixedWindowLimiter(PaymentEndpoints.ClientIp(http), _ => new FixedWindowRateLimiterOptions
+        {
+            PermitLimit = 10,
+            Window = TimeSpan.FromMinutes(1)
+        }));
+});
 builder.Services.AddOpenApi();
 builder.Services.AddCors(options => options.AddPolicy("Frontend", policy =>
 {
@@ -81,6 +93,7 @@ await using (var scope = app.Services.CreateAsyncScope())
 
 app.UseExceptionHandler();
 app.UseCors("Frontend");
+app.UseRateLimiter();
 app.MapOpenApi();
 app.UseSwaggerUI(options =>
 {

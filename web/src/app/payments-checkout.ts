@@ -211,6 +211,7 @@ function describeCheckoutError(error: unknown): string {
     const detail = error.error?.detail;
     if (typeof detail === 'string' && detail.trim()) return detail;
     if (error.status === 0) return 'Não foi possível conectar à API de pagamentos.';
+    if (error.status === 429) return 'Muitas tentativas seguidas. Aguarde um minuto e tente de novo.';
   }
   return 'Não foi possível iniciar o pagamento. Tente novamente.';
 }

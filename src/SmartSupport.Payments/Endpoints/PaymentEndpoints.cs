@@ -12,6 +12,18 @@ namespace SmartSupport.Payments.Endpoints;
 
 public static class PaymentEndpoints
 {
+    public const string CheckoutRateLimit = "checkout";
+
+    /// <summary>
+    /// No Container App, o proxy acrescenta o IP real no fim do X-Forwarded-For; os valores anteriores vêm do cliente
+    /// e podem ser forjados.
+    /// </summary>
+    public static string ClientIp(HttpContext http) =>
+        http.Request.Headers["X-Forwarded-For"].ToString()
+            .Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries).LastOrDefault()
+        ?? http.Connection.RemoteIpAddress?.ToString()
+        ?? "desconhecido";
+
     public static void MapPaymentEndpoints(this WebApplication app)
     {
         app.MapGet("/api/v1/catalog", (ServiceCatalog catalog, IOptions<PaymentOptions> options) =>
@@ -35,6 +47,7 @@ public static class PaymentEndpoints
                     ? Results.Json(result.Value, statusCode: result.StatusCode)
                     : Results.Problem(result.Error, statusCode: result.StatusCode);
             })
+            .RequireRateLimiting(CheckoutRateLimit)
             .WithTags("Checkout")
             .WithSummary("Cria um pedido pelo catálogo do servidor e retorna o link seguro do Checkout Pro.");
 
