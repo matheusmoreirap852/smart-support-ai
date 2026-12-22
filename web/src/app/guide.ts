@@ -3,10 +3,11 @@ import { ArchitectureMap } from './architecture-map';
 import { TicketConsole } from './ticket-console';
 import { TriageFlow } from './triage-flow';
 import { ADRS, BROKERS, DADOS, IA, IDEIAS, PAINEIS, REPO, RODAR } from './data';
+import { PaymentsCheckout } from './payments-checkout';
 
 @Component({
   selector: 'app-guide',
-  imports: [ArchitectureMap, TicketConsole, TriageFlow],
+  imports: [ArchitectureMap, PaymentsCheckout, TicketConsole, TriageFlow],
   templateUrl: './guide.html',
   changeDetection: ChangeDetectionStrategy.OnPush,
 })

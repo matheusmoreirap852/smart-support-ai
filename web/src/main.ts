@@ -11,6 +11,12 @@ async function bootstrap(): Promise<void> {
   }
 
   const runtimeConfig = parseRuntimeConfig(await response.json());
+  if (
+    !runtimeConfig.paymentsApiBaseUrl.trim() &&
+    (window.location.hostname === 'localhost' || window.location.hostname === '127.0.0.1')
+  ) {
+    runtimeConfig.paymentsApiBaseUrl = 'http://localhost:5090';
+  }
   if (!runtimeConfig.apiBaseUrl?.trim()) {
     throw new Error('A URL base da API não foi definida em public/config.json.');
   }
@@ -48,23 +54,25 @@ function parseRuntimeConfig(value: unknown): AppRuntimeConfig {
 
   const config = value as Record<string, unknown>;
   const apiBaseUrl = config['apiBaseUrl'];
+  const paymentsApiBaseUrl = config['paymentsApiBaseUrl'] ?? '';
   const tenantId = config['tenantId'];
   const clientId = config['clientId'];
   const apiScope = config['apiScope'];
   const jobsApiScope = config['jobsApiScope'];
   if (
     typeof apiBaseUrl !== 'string' ||
+    typeof paymentsApiBaseUrl !== 'string' ||
     typeof tenantId !== 'string' ||
     typeof clientId !== 'string' ||
     typeof apiScope !== 'string' ||
     typeof jobsApiScope !== 'string'
   ) {
     throw new Error(
-      'A configuração precisa definir apiBaseUrl, tenantId, clientId, apiScope e jobsApiScope como texto.',
+      'A configuração precisa definir apiBaseUrl, paymentsApiBaseUrl, tenantId, clientId, apiScope e jobsApiScope como texto.',
     );
   }
 
-  return { apiBaseUrl, tenantId, clientId, apiScope, jobsApiScope };
+  return { apiBaseUrl, paymentsApiBaseUrl, tenantId, clientId, apiScope, jobsApiScope };
 }
 
 void bootstrap().catch((error: unknown) => {

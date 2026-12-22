@@ -44,6 +44,22 @@ services:
       kafka: { condition: service_healthy }
       api: { condition: service_started }
 
+  payments:
+    build: { context: ., args: { PROJECT: SmartSupport.Payments } }
+    ports: ["5090:8080"]
+    environment:
+      ASPNETCORE_ENVIRONMENT: Development
+      ConnectionStrings__Payments: Host=payments-postgres;Database=smartpayments;Username=smartpayments;Password=smartpayments
+      MercadoPago__AccessToken: ${MP_ACCESS_TOKEN:-}
+      MercadoPago__WebhookSecret: ${MP_WEBHOOK_SECRET:-}
+      MercadoPago__SuccessUrl: ${MP_SUCCESS_URL:-}
+      MercadoPago__PendingUrl: ${MP_PENDING_URL:-}
+      MercadoPago__FailureUrl: ${MP_FAILURE_URL:-}
+      MercadoPago__CollectorId: ${MP_COLLECTOR_ID:-}
+      PaymentsAdmin__ApiKey: ${PAYMENTS_ADMIN_API_KEY:-}
+    depends_on:
+      payments-postgres: { condition: service_healthy }
+
   postgres:
     image: postgres:17-alpine
     environment:
@@ -55,6 +71,19 @@ services:
       test: ["CMD-SHELL", "pg_isready -U smartsupport"]
       interval: 5s
       retries: 10
+
+  payments-postgres:
+    image: postgres:17-alpine
+    environment:
+      POSTGRES_DB: smartpayments
+      POSTGRES_USER: smartpayments
+      POSTGRES_PASSWORD: smartpayments
+    ports: ["5433:5432"]
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U smartpayments -d smartpayments"]
+      interval: 5s
+      retries: 10
+    volumes: [payments-postgres-data:/var/lib/postgresql/data]
 
   redis:
     image: redis:7-alpine
@@ -110,3 +139,6 @@ services:
       DD_OTLP_CONFIG_RECEIVER_PROTOCOLS_GRPC_ENDPOINT: 0.0.0.0:4317
       DD_LOGS_ENABLED: "true"
     ports: ["8126:8126"]
+
+volumes:
+  payments-postgres-data:

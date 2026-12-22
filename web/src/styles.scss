@@ -967,6 +967,74 @@ td {
   overflow-wrap: anywhere;
 }
 
+.payments-console {
+  display: grid;
+  gap: 20px;
+}
+
+.payments-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 240px), 1fr));
+  gap: 16px;
+}
+
+.payment-card,
+.payment-form,
+.payment-result {
+  display: grid;
+  align-content: start;
+  gap: 14px;
+  padding: 18px;
+  border: 1px solid var(--linha);
+  border-radius: 10px;
+  background: var(--superficie);
+}
+
+.payment-card h3,
+.payment-form h3 {
+  font-size: 1.15rem;
+}
+
+.payment-card p,
+.payment-form > p {
+  color: var(--suave);
+  overflow-wrap: anywhere;
+}
+
+.payment-price {
+  color: var(--tinta) !important;
+  font: 600 1.15rem var(--display);
+}
+
+.payment-form {
+  max-width: 520px;
+}
+
+.payment-form label {
+  display: grid;
+  gap: 6px;
+  font-size: 0.88rem;
+  font-weight: 600;
+}
+
+.payment-form input {
+  width: 100%;
+  padding: 10px 12px;
+  border: 1px solid var(--linha);
+  border-radius: 8px;
+  background: var(--fundo);
+  color: var(--tinta);
+  font: 400 0.95rem var(--corpo);
+}
+
+.payment-result {
+  justify-items: start;
+}
+
+.payment-result p {
+  color: var(--suave);
+}
+
 .adrs {
   margin: 0;
   padding: 0;

@@ -12,6 +12,7 @@ COPY src/SmartSupport.Domain/*.csproj src/SmartSupport.Domain/
 COPY src/SmartSupport.Application/*.csproj src/SmartSupport.Application/
 COPY src/SmartSupport.Infrastructure/*.csproj src/SmartSupport.Infrastructure/
 COPY src/SmartSupport.AI/*.csproj src/SmartSupport.AI/
+COPY src/SmartSupport.Payments/*.csproj src/SmartSupport.Payments/
 COPY src/${PROJECT}/*.csproj src/${PROJECT}/
 RUN dotnet restore src/${PROJECT}/${PROJECT}.csproj
 

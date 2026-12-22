@@ -1,5 +1,6 @@
 {
   "apiBaseUrl": "https://smartsupport-api-demo.thankfulhill-dd09b824.brazilsouth.azurecontainerapps.io",
+  "paymentsApiBaseUrl": "",
   "tenantId": "66f7e2f3-ce58-4877-8663-cb355028d2d8",
   "clientId": "a8c47448-bc8f-4c6b-ae7c-de363eaff56a",
   "apiScope": "api://18eeb594-b028-4476-9806-4bcf48a21743/tickets.access",
